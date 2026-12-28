@@ -1,6 +1,6 @@
 node_modules/
 # 신고 사진·DB·관리자 계정이 들어 있으므로 절대 공개 저장소에 올리지 않는다
-data/
+/data/
 .env
 .env.*
 !.env.example
