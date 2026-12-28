@@ -203,7 +203,7 @@ $('invite').addEventListener('click', async () => {
     const { code, admins } = await apiJson('/api/admin/signup-code');
     $('invite-code').textContent = code;
     $('admins').replaceChildren(...admins.map((a) => h('li', {}, h('strong', {}, a.name ?? a.username),
-      h('span', {}, a.name ? `${a.office.startsWith(a.division) ? '' : `${a.division} `}${a.office} ${a.department}` : '소속 정보 없음'),
+      h('span', {}, a.name ? [a.office.startsWith(a.division) ? '' : a.division, a.office, a.department].filter(Boolean).join(' ') : '소속 정보 없음'),
       a.name ? h('span', {}, `${a.rank} · 사번 ${a.employeeNo}`) : null)));
     $('invite-dialog').showModal();
   } catch (err) {

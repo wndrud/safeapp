@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -65,7 +65,7 @@ test('가입 시도를 제한한다', async (t) => {
 
 test('소속, 직급, 사번, 이름을 저장하고 잘못된 값은 거부한다', async (t) => {
   const { base, db } = await startServer(t, { withAdmin: false });
-  const wrong = [{ office: '없는 사업소' }, { division: '제주본부' }, { department: '' }, { rank: '회장' },
+  const wrong = [{ division: '' }, { office: '가'.repeat(41) }, { department: '' }, { rank: '' },
     { employeeNo: '12a4' }, { employeeNo: '' }, { name: ' ' }];
   for (const change of wrong) assert.equal((await signup(base, { ...first, ...change })).status, 400, JSON.stringify(change));
   assert.equal((await signup(base, { ...first, department: '직접 입력한 부서' })).status, 201);
@@ -76,18 +76,10 @@ test('소속, 직급, 사번, 이름을 저장하고 잘못된 값은 거부한�
   assert.ok(!JSON.stringify(admins).includes('hash'));
 });
 
-test('조직 데이터에 15개 지역본부가 있고 사업소 이름이 겹치지 않는다', () => {
-  const { divisions } = JSON.parse(readFileSync(new URL('../public/data/kepco-org.json', import.meta.url), 'utf8'));
-  const local = divisions.filter((d) => d.offices.some((o) => o.name === `${d.name} 직속 (안전재난)`));
-  assert.equal(local.length, 15);
-  for (const { name, offices } of local.filter((d) => d.name !== '제주본부')) {
-    assert.deepEqual(offices.slice(0, 3).map((o) => o.name), ['기획관리실', '전력사업처', '전력관리처'], name);
-    assert.ok(offices[2].departments.includes('변전운영부'), name);
-  }
-  for (const { name, offices } of divisions) {
-    assert.equal(new Set(offices.map((o) => o.name)).size, offices.length, name);
-    for (const o of offices) assert.equal(new Set(o.departments).size, o.departments.length, o.name);
-  }
+test('본부 직속 부서는 처·사업소 없이 가입한다', async (t) => {
+  const { base, db } = await startServer(t, { withAdmin: false });
+  assert.equal((await signup(base, { ...first, office: '', department: '안전재난부' })).status, 201);
+  assert.deepEqual({ ...db.prepare('SELECT division, office, department FROM admins').get() }, { division: '대구본부', office: '', department: '안전재난부' });
 });
 
 test('소속 항목이 없던 기존 DB도 계정을 유지한 채 열린다', () => {
