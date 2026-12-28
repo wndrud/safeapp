@@ -1,0 +1,87 @@
+import { randomInt } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { STATUSES } from '../public/js/constants.js';
+
+const statusList = STATUSES.map((s) => `'${s}'`).join(', ');
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS reports (
+  id             TEXT PRIMARY KEY,
+  receipt_no     TEXT NOT NULL UNIQUE,
+  submission_key TEXT NOT NULL UNIQUE,          -- 중복 접수 방지용 키
+  image_path     TEXT NOT NULL,                 -- 원본 사진
+  view_path      TEXT NOT NULL,                 -- 브라우저 표시용 (HEIC만 JPEG로 변환, 그 외 원본과 동일)
+  thumb_path     TEXT NOT NULL,
+  accident_type  TEXT NOT NULL,
+  description    TEXT NOT NULL,
+  taken_date     TEXT,                          -- 사진 촬영 날짜 (EXIF)
+  taken_time     TEXT,                          -- 사진 촬영 시간 (EXIF)
+  latitude       REAL,
+  longitude      REAL,
+  address        TEXT,
+  received_at    TEXT NOT NULL,                 -- 신고 접수 일시 (UTC, 서버 시각)
+  status         TEXT NOT NULL DEFAULT '${STATUSES[0]}' CHECK (status IN (${statusList}))
+) STRICT;
+CREATE INDEX IF NOT EXISTS reports_received ON reports (received_at DESC);
+
+CREATE TABLE IF NOT EXISTS receipt_counters (
+  day  TEXT PRIMARY KEY,
+  last INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS admins (
+  id            INTEGER PRIMARY KEY,
+  username      TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  division      TEXT,                           -- 본사·지역본부
+  office        TEXT,                           -- 사업소
+  department    TEXT,
+  rank          TEXT,
+  employee_no   TEXT,
+  name          TEXT
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  admin_id   INTEGER NOT NULL REFERENCES admins (id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+) STRICT;
+`;
+
+// 헷갈리기 쉬운 0/O, 1/I/L은 뺀다
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newSignupCode = () => Array.from({ length: 8 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
+
+export function openDb(dataDir) {
+  mkdirSync(path.join(dataDir, 'uploads'), { recursive: true });
+  const db = new DatabaseSync(path.join(dataDir, 'safety.db'));
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  db.exec(SCHEMA);
+  // 소속 항목이 없던 시절에 만든 DB를 그대로 쓸 수 있게 한다
+  const columns = db.prepare('PRAGMA table_info(admins)').all().map((c) => c.name);
+  for (const name of ['division', 'office', 'department', 'rank', 'employee_no', 'name']) {
+    if (!columns.includes(name)) db.exec(`ALTER TABLE admins ADD COLUMN ${name} TEXT`);
+  }
+  db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('signup_code', ?)").run(newSignupCode());
+  return db;
+}
+
+export function transaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}

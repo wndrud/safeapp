@@ -1,0 +1,78 @@
+import { STATUSES } from './constants.js';
+import { $, api, apiJson, h, sendJson, toast } from './dom.js';
+
+const id = location.pathname.split('/').pop();
+const url = `/api/admin/reports/${encodeURIComponent(id)}`;
+const backUrl = `/admin${sessionStorage.getItem('dashboard') ?? ''}`;
+$('back').href = backUrl;
+
+function render(r) {
+  const fact = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value ?? '정보 없음'));
+  const badge = h('span', { class: 'badge', 'data-status': r.status }, r.status);
+  const states = STATUSES.map((status) => h('button', {
+    class: 'chip', 'aria-pressed': String(status === r.status), onclick: () => changeStatus(status),
+  }, status));
+
+  async function changeStatus(status) {
+    if (status === r.status) return;
+    states.forEach((b) => { b.disabled = true; });
+    try {
+      r.status = (await apiJson(url, sendJson('PATCH', { status }))).status;
+      badge.textContent = r.status;
+      badge.dataset.status = r.status;
+      states.forEach((b, i) => b.setAttribute('aria-pressed', String(STATUSES[i] === r.status)));
+      toast(`처리 상태를 '${r.status}'(으)로 변경했습니다.`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      states.forEach((b) => { b.disabled = false; });
+    }
+  }
+
+  const hasGps = r.latitude !== null;
+  $('report').replaceChildren(
+    h('div', { class: 'card-top' }, h('span', { class: 'card-no' }, r.receiptNo), badge),
+    h('h1', {}, r.accidentType),
+    h('div', { class: 'photo-frame' }, h('a', { href: `${url}/photo/view`, target: '_blank', rel: 'noopener', 'aria-label': '사진 크게 보기' },
+      h('img', { src: `${url}/photo/view`, alt: `${r.accidentType} 현장 사진` }))),
+    h('p', { class: 'hint photo-hint' }, '사진을 누르면 원본 크기로 볼 수 있습니다. ',
+      h('a', { href: `${url}/photo/original`, download: r.receiptNo }, '원본 파일 저장')),
+    h('section', {}, h('h2', {}, '처리 상태 변경'), h('div', { class: 'states', role: 'group', 'aria-label': '처리 상태' }, states)),
+    h('section', {}, h('h2', {}, '신고 내용'), h('dl', { class: 'facts' },
+      fact('설명', r.description),
+      fact('접수 일시', `${r.receivedDate} ${r.receivedTime}`),
+      fact('촬영 일시', r.takenDate && `${r.takenDate} ${r.takenTime}`),
+      fact('발생 위치', r.address),
+      fact('GPS 좌표', hasGps ? `${r.latitude}, ${r.longitude}` : null))),
+    hasGps ? h('section', {}, h('h2', {}, '지도'), h('div', { class: 'map', id: 'map' }),
+      h('a', { class: 'btn btn-block', target: '_blank', rel: 'noopener', href: `https://map.kakao.com/link/map/${r.receiptNo},${r.latitude},${r.longitude}` }, '카카오맵에서 열기')) : '',
+    h('section', {}, h('button', { class: 'btn btn-danger btn-block', onclick: () => $('confirm').showModal() }, '신고 삭제')),
+  );
+  if (hasGps) showMap(r.latitude, r.longitude);
+}
+
+function showMap(lat, lng) {
+  const { L } = window;
+  if (!L) return $('map').replaceChildren(h('p', { class: 'empty' }, '지도를 불러오지 못했습니다.'));
+  const map = L.map('map', { scrollWheelZoom: false }).setView([lat, lng], 16);
+  map.attributionControl.setPrefix(false);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(map);
+  L.marker([lat, lng], { alt: '발생 위치' }).addTo(map);
+}
+
+$('confirm-no').addEventListener('click', () => $('confirm').close());
+$('confirm-yes').addEventListener('click', async () => {
+  $('confirm-yes').disabled = true;
+  try {
+    await api(url, { method: 'DELETE' });
+    location.replace(backUrl);
+  } catch (err) {
+    $('confirm').close();
+    toast(err.message, true);
+    $('confirm-yes').disabled = false;
+  }
+});
+
+apiJson(url).then(render, (err) => $('report').replaceChildren(h('p', { class: 'empty' }, err.message)));

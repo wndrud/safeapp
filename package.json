@@ -1,0 +1,28 @@
+{
+  "name": "safety-report-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "안전신문고 - 현장 안전 제보 모바일 웹앱",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "dev": "node --watch --env-file-if-exists=.env server/index.js",
+    "create-admin": "node --env-file-if-exists=.env scripts/create-admin.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "exifr": "^7.1.3",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "heic-convert": "^2.1.0",
+    "leaflet": "^1.9.4",
+    "multer": "^2.5.0",
+    "sharp": "^0.35.6"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1"
+  }
+}

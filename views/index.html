@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>안전신문고</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-title" content="안전신문고">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/css/app.css">
+  <meta name="description" content="현장의 안전사고와 위험 요소를 사진으로 제보하세요.">
+  <script type="module" src="/js/report-form.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">안전신문고</a>
+    <a class="topbar-link" href="/admin/login">관리자 로그인</a>
+  </header>
+  <main class="page">
+    <div class="lead">
+      <h1>현장의 위험을 사진으로 알려 주세요</h1>
+    </div>
+
+    <form id="form" novalidate>
+      <section class="step" id="step-photo">
+        <h2 class="step-title"><span>1</span>사진 첨부</h2>
+        <input id="photo" class="sr-only" type="file" accept="image/*" tabindex="-1" aria-label="사진 파일">
+
+        <button type="button" class="photo-pick" id="pick">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 8.5A1.5 1.5 0 0 1 4.5 7H7l1.5-2.5h7L17 7h2.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/>
+          </svg>
+          사진 업로드
+          <small>눌러서 갤러리에서 사진을 선택하세요</small>
+        </button>
+
+        <div id="photo-area" hidden>
+          <div class="photo-frame" id="preview"></div>
+          <div class="photo-actions">
+            <button type="button" class="btn" id="change">사진 변경</button>
+            <button type="button" class="btn btn-danger" id="remove">사진 삭제</button>
+          </div>
+          <div class="photo-info" id="photo-info" aria-live="polite"></div>
+        </div>
+        <p class="error" id="photo-error" role="alert" hidden></p>
+        <p class="photo-note">※ 캡처한 사진이나 인터넷·메신저 등에서 다운로드한 사진은 촬영 날짜 및 위치 정보가 포함되어 있지 않을 수 있습니다.</p>
+      </section>
+
+      <section class="step" id="step-type">
+        <h2 class="step-title"><span>2</span><label for="type">사고 유형 선택</label></h2>
+        <select class="input select-large" id="type"><option value="">사고 유형을 선택하세요</option></select>
+        <p class="error" id="type-error" role="alert" hidden></p>
+      </section>
+
+      <section class="step" id="step-description">
+        <h2 class="step-title"><span>3</span><label for="description">간단한 설명</label></h2>
+        <textarea class="input" id="description" maxlength="500" rows="5" placeholder="현장에서 발견한 위험 상황을 간단하게 설명해 주세요."></textarea>
+        <p class="counter" id="counter">0 / 500자</p>
+        <p class="error" id="description-error" role="alert" hidden></p>
+      </section>
+
+      <button class="btn btn-primary btn-large btn-block" id="submit">안전 제보 접수하기</button>
+      <p class="error" id="submit-error" role="alert" hidden></p>
+    </form>
+  </main>
+
+  <dialog id="done" aria-labelledby="done-title">
+    <h2 id="done-title">안전 제보가 정상적으로 접수되었습니다.</h2>
+    <p>소중한 제보에 감사드립니다. 접수된 내용은 담당 관리자가 확인할 예정입니다.</p>
+    <div class="receipt">접수 번호<strong id="receipt-no"></strong></div>
+    <button type="button" class="btn btn-primary btn-block" id="done-ok">확인</button>
+  </dialog>
+</body>
+</html>

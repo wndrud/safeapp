@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>안전신문고</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-title" content="안전신문고">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/css/app.css">
+  <meta name="robots" content="noindex">
+  <script type="module" src="/js/dashboard.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/admin">안전신문고</a>
+    <div class="topbar-links">
+      <button class="topbar-link" id="invite">관리자 추가</button>
+      <button class="topbar-link" id="logout">로그아웃</button>
+    </div>
+  </header>
+  <main class="page dash" id="dash">
+    <h1 class="sr-only">관리자 대시보드</h1>
+    <div class="dash-top">
+      <div class="period-box">
+        <div class="periods" id="periods" role="group" aria-label="조회 기간"></div>
+        <div class="range" id="range" hidden>
+          <label><span class="label">시작일</span><input class="input" type="date" id="from"></label>
+          <label><span class="label">종료일</span><input class="input" type="date" id="to"></label>
+        </div>
+      </div>
+      <div class="summary live" id="summary" role="group" aria-label="처리 상태별 신고 건수"></div>
+      <button class="btn btn-block" id="open-export">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M4 20h16"/></svg>
+        엑셀 다운로드 (.xlsx)
+      </button>
+    </div>
+    <p class="error" id="load-error" role="alert" hidden></p>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-list" aria-controls="panel-list" aria-selected="true">신고 목록</button>
+      <button role="tab" id="tab-stats" aria-controls="panel-stats" aria-selected="false">통계</button>
+    </div>
+
+    <div class="dash-body">
+      <section id="panel-list" role="tabpanel" aria-labelledby="tab-list">
+        <div class="filters">
+          <input class="input search" type="search" id="q" enterkeyhint="search" aria-label="신고 검색" placeholder="접수 번호, 유형, 내용, 위치 검색">
+          <select class="input" id="type" aria-label="사고 유형"></select>
+          <select class="input" id="status" aria-label="처리 상태"></select>
+        </div>
+        <div class="list-head">
+          <p id="list-count" aria-live="polite"></p>
+          <button class="link-btn" id="reset" hidden>조건 초기화</button>
+        </div>
+        <div class="cards live" id="cards"></div>
+        <button class="btn btn-block more" id="more" hidden>더 보기</button>
+      </section>
+      <section id="panel-stats" class="live" role="tabpanel" aria-labelledby="tab-stats" hidden></section>
+    </div>
+  </main>
+  <dialog id="invite-dialog" aria-labelledby="invite-title">
+    <h2 id="invite-title">관리자 추가</h2>
+    <p>새 관리자에게 아래 코드를 알려 주세요. 관리자 로그인 화면의 ‘관리자 회원가입’에서 입력하면 됩니다.</p>
+    <div class="receipt">가입 코드<strong id="invite-code"></strong></div>
+    <p class="hint">코드를 아는 사람은 모든 신고를 볼 수 있으니 함께 일하는 사람에게만 알려 주세요.</p>
+    <h3>등록된 관리자</h3>
+    <ul class="admins" id="admins"></ul>
+    <div class="dialog-actions"><button class="btn btn-primary" id="invite-close">확인</button></div>
+  </dialog>
+  <dialog class="sheet" id="export" aria-labelledby="export-title"></dialog>
+</body>
+</html>

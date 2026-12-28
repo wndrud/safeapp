@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>안전신문고</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-title" content="안전신문고">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/css/app.css">
+  <meta name="robots" content="noindex">
+  <script type="module" src="/js/login.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">안전신문고</a>
+    <a class="topbar-link" href="/">신고 화면으로</a>
+  </header>
+  <main class="page login">
+    <h1>관리자 로그인</h1>
+    <form id="form">
+      <div class="field">
+        <label class="label" for="username">아이디</label>
+        <input class="input" id="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label class="label" for="password">비밀번호</label>
+        <input class="input" id="password" type="password" autocomplete="current-password" required>
+      </div>
+      <p class="error" id="error" role="alert" hidden></p>
+      <button class="btn btn-primary btn-block" id="submit">로그인</button>
+    </form>
+    <p class="login-alt">계정이 없나요? <a href="/admin/signup">관리자 회원가입</a></p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,188 @@
+import { randomUUID } from 'node:crypto';
+import { ACCIDENT_TYPES, MAX_DESCRIPTION, STATUSES } from '../public/js/constants.js';
+import { transaction } from './db.js';
+import { UserError } from './errors.js';
+
+// 한국은 서머타임이 없어 UTC+9 고정으로 계산한다
+const KST_MS = 9 * 60 * 60 * 1000;
+const KST_SQL = "'+9 hours'";
+const DAY_MS = 86_400_000;
+
+export function toKst(iso) {
+  const text = new Date(Date.parse(iso) + KST_MS).toISOString();
+  return { date: text.slice(0, 10), time: text.slice(11, 19) };
+}
+
+/* ---------- 신고 접수 ---------- */
+
+export function parseSubmission(body) {
+  const submissionKey = String(body?.submissionKey ?? '');
+  const accidentType = String(body?.accidentType ?? '');
+  const description = String(body?.description ?? '').replace(/\r\n/g, '\n').trim();
+  if (!/^[A-Za-z0-9-]{16,64}$/.test(submissionKey)) throw new UserError(400, '잘못된 접수 요청입니다. 화면을 새로고침해 주세요.');
+  if (!ACCIDENT_TYPES.includes(accidentType)) throw new UserError(400, '사고 유형을 선택해 주세요.');
+  if (!description) throw new UserError(400, '위험 상황에 대한 설명을 입력해 주세요.');
+  if (description.length > MAX_DESCRIPTION) throw new UserError(400, `설명은 최대 ${MAX_DESCRIPTION}자까지 입력할 수 있습니다.`);
+  return { submissionKey, accidentType, description };
+}
+
+export function findBySubmissionKey(db, key) {
+  return db.prepare('SELECT receipt_no FROM reports WHERE submission_key = ?').get(key)?.receipt_no ?? null;
+}
+
+// { receiptNo, duplicate } 를 돌려준다. 같은 키로 다시 들어온 요청은 새로 저장하지 않는다.
+export function insertReport(db, submission, photo, address, now = new Date()) {
+  return transaction(db, () => {
+    const existing = findBySubmissionKey(db, submission.submissionKey);
+    if (existing) return { receiptNo: existing, duplicate: true };
+
+    const receivedAt = now.toISOString();
+    const day = toKst(receivedAt).date.replaceAll('-', '');
+    // 신고를 삭제해도 번호가 재사용되지 않도록 별도 카운터를 쓴다
+    const { last } = db.prepare(`
+      INSERT INTO receipt_counters (day, last) VALUES (?, 1)
+      ON CONFLICT (day) DO UPDATE SET last = last + 1 RETURNING last
+    `).get(day);
+    const receiptNo = `SR-${day}-${String(last).padStart(4, '0')}`;
+    const { meta } = photo;
+    db.prepare(`
+      INSERT INTO reports (id, receipt_no, submission_key, image_path, view_path, thumb_path, accident_type,
+        description, taken_date, taken_time, latitude, longitude, address, received_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(randomUUID(), receiptNo, submission.submissionKey, photo.imagePath, photo.viewPath, photo.thumbPath,
+      submission.accidentType, submission.description, meta.takenDate, meta.takenTime,
+      meta.latitude, meta.longitude, address, receivedAt);
+    return { receiptNo, duplicate: false };
+  });
+}
+
+/* ---------- 조회 조건 ---------- */
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseDate(value) {
+  if (!value) return null;
+  const time = DATE_RE.test(value) ? Date.parse(`${value}T00:00:00Z`) : NaN;
+  if (Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== value) {
+    throw new UserError(400, '날짜 형식이 올바르지 않습니다.');
+  }
+  return value;
+}
+
+function oneOf(value, allowed, message) {
+  if (!value) return null;
+  if (!allowed.includes(value)) throw new UserError(400, message);
+  return value;
+}
+
+export function parseFilters(query) {
+  const text = (name) => (typeof query[name] === 'string' ? query[name].trim() : '');
+  const from = parseDate(text('from'));
+  const to = parseDate(text('to'));
+  if (from && to && from > to) throw new UserError(400, '시작일이 종료일보다 늦습니다.');
+  const hour = text('hour');
+  if (hour && !/^(\d|1\d|2[0-3])$/.test(hour)) throw new UserError(400, '시간 조건이 올바르지 않습니다.');
+  return {
+    from,
+    to,
+    type: oneOf(text('type'), ACCIDENT_TYPES, '사고 유형 조건이 올바르지 않습니다.'),
+    status: oneOf(text('status'), STATUSES, '처리 상태 조건이 올바르지 않습니다.'),
+    hour: hour ? Number(hour) : null,
+    q: text('q').slice(0, 100) || null,
+  };
+}
+
+function where(filters, skip) {
+  const clauses = [];
+  const params = [];
+  const add = (sql, ...values) => { clauses.push(sql); params.push(...values); };
+  const kstMidnight = (date) => Date.parse(`${date}T00:00:00Z`) - KST_MS;
+
+  if (filters.from) add('received_at >= ?', new Date(kstMidnight(filters.from)).toISOString());
+  if (filters.to) add('received_at < ?', new Date(kstMidnight(filters.to) + DAY_MS).toISOString());
+  if (filters.type && skip !== 'type') add('accident_type = ?', filters.type);
+  if (filters.status && skip !== 'status') add('status = ?', filters.status);
+  if (filters.hour !== null && skip !== 'hour') {
+    add(`CAST(strftime('%H', received_at, ${KST_SQL}) AS INTEGER) = ?`, filters.hour);
+  }
+  if (filters.q) {
+    const like = `%${filters.q.replace(/[\\%_]/g, '\\$&')}%`;
+    const columns = ['receipt_no', 'accident_type', 'description', 'address'];
+    add(`(${columns.map((c) => `${c} LIKE ? ESCAPE '\\'`).join(' OR ')})`, ...columns.map(() => like));
+  }
+  return { sql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
+}
+
+/* ---------- 관리자 조회 ---------- */
+
+function toReport(row) {
+  const received = toKst(row.received_at);
+  return {
+    id: row.id,
+    receiptNo: row.receipt_no,
+    accidentType: row.accident_type,
+    description: row.description,
+    takenDate: row.taken_date,
+    takenTime: row.taken_time,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    address: row.address,
+    receivedDate: received.date,
+    receivedTime: received.time,
+    status: row.status,
+  };
+}
+
+export function listReports(db, filters, { limit = null, offset = 0 } = {}) {
+  const { sql, params } = where(filters);
+  const { total } = db.prepare(`SELECT COUNT(*) AS total FROM reports ${sql}`).get(...params);
+  const rows = db.prepare(`SELECT * FROM reports ${sql} ORDER BY received_at DESC, receipt_no DESC LIMIT ? OFFSET ?`)
+    .all(...params, limit ?? -1, offset);
+  return { total, items: rows.map(toReport) };
+}
+
+// 각 집계는 자기 자신의 조건만 빼고 계산한다 (유형을 골라도 다른 유형 막대가 사라지지 않게)
+export function getStats(db, filters) {
+  const group = (expr, skip) => {
+    const { sql, params } = where(filters, skip);
+    return db.prepare(`SELECT ${expr} AS key, COUNT(*) AS n FROM reports ${sql} GROUP BY key ORDER BY key`).all(...params);
+  };
+  const byKey = (rows, keys) => {
+    const map = new Map(rows.map((r) => [r.key, r.n]));
+    return keys.map((key) => ({ key, count: map.get(key) ?? 0 }));
+  };
+  const statuses = byKey(group('status', 'status'), STATUSES);
+  return {
+    total: statuses.reduce((sum, s) => sum + s.count, 0),
+    statuses,
+    types: byKey(group('accident_type', 'type'), ACCIDENT_TYPES),
+    hours: byKey(group(`CAST(strftime('%H', received_at, ${KST_SQL}) AS INTEGER)`, 'hour'), [...Array(24).keys()]),
+    days: group(`date(received_at, ${KST_SQL})`).map((r) => ({ key: r.key, count: r.n })),
+  };
+}
+
+function getRow(db, id) {
+  const row = db.prepare('SELECT * FROM reports WHERE id = ?').get(id);
+  if (!row) throw new UserError(404, '신고를 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.');
+  return row;
+}
+
+export const getReport = (db, id) => toReport(getRow(db, id));
+
+export function getPhotoPaths(db, id) {
+  const row = getRow(db, id);
+  return { original: row.image_path, view: row.view_path, thumb: row.thumb_path };
+}
+
+export function updateStatus(db, id, status) {
+  if (!STATUSES.includes(status)) throw new UserError(400, '처리 상태 값이 올바르지 않습니다.');
+  getRow(db, id);
+  db.prepare('UPDATE reports SET status = ? WHERE id = ?').run(status, id);
+  return getReport(db, id);
+}
+
+export function deleteReport(db, id) {
+  const paths = getPhotoPaths(db, id);
+  db.prepare('DELETE FROM reports WHERE id = ?').run(id);
+  return Object.values(paths);
+}

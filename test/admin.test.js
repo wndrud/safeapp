@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import ExcelJS from 'exceljs';
+import { insertReport } from '../server/reports.js';
+import { ADMIN, login, photo, SEOUL, startServer, submit } from './helpers.js';
+
+const seed = (db, at, fields = {}, meta = {}) => insertReport(db, {
+  submissionKey: `seed-${Math.random().toString(36).slice(2).padEnd(12, '0')}`,
+  accidentType: '시설물 파손', description: '설명', ...fields,
+}, {
+  imagePath: 'uploads/x.jpg', viewPath: 'uploads/x.jpg', thumbPath: 'uploads/x.thumb.jpg',
+  meta: { takenDate: null, takenTime: null, latitude: null, longitude: null, ...meta },
+}, null, new Date(at));
+
+test('로그인하지 않으면 관리자 기능을 모두 막는다', async (t) => {
+  const { base, db } = await startServer(t);
+  await submit(base, await photo());
+  const { id } = db.prepare('SELECT id FROM reports').get();
+  const paths = ['/stats', '/reports', `/reports/${id}`, `/reports/${id}/photo/view`, `/reports/${id}/photo/thumb`, '/export.xlsx'];
+  for (const p of paths) assert.equal((await fetch(`${base}/api/admin${p}`)).status, 401, p);
+  assert.equal((await fetch(`${base}/api/admin/reports/${id}`, { method: 'DELETE' })).status, 401);
+  assert.equal((await fetch(`${base}/api/admin/reports/${id}`, { method: 'PATCH' })).status, 401);
+  assert.equal((await fetch(`${base}/api/admin/reports`, { headers: { cookie: 'sid=forged' } })).status, 401);
+  const page = await fetch(`${base}/admin`, { redirect: 'manual' });
+  assert.equal(page.headers.get('location'), '/admin/login');
+});
+
+test('로그인, 세션, 로그아웃', async (t) => {
+  const { base, db } = await startServer(t);
+  assert.equal((await login(base, { ...ADMIN, password: 'wrong' })).res.status, 401);
+  assert.equal((await login(base, { username: 'nobody', password: 'wrong' })).res.status, 401);
+  const admin = await login(base);
+  assert.equal(admin.res.status, 200);
+  assert.match(admin.setCookie, /HttpOnly/);
+  assert.match(admin.setCookie, /SameSite=Strict/);
+  assert.ok(!db.prepare('SELECT password_hash AS h FROM admins').get().h.includes(ADMIN.password));
+  assert.equal((await admin.get('/admin')).status, 200);
+  assert.equal((await admin.get('/api/admin/reports')).status, 200);
+  await admin.get('/api/admin/logout', { method: 'POST' });
+  assert.equal((await admin.get('/api/admin/reports')).status, 401);
+
+  const expired = await login(base);
+  db.prepare('UPDATE sessions SET expires_at = ?').run('2020-01-01T00:00:00.000Z');
+  assert.equal((await expired.get('/api/admin/reports')).status, 401);
+});
+
+test('로그인 연속 실패를 제한한다', async (t) => {
+  const { base } = await startServer(t, { limits: { login: 2 } });
+  const bad = { ...ADMIN, password: 'wrong' };
+  const statuses = [];
+  for (let i = 0; i < 3; i += 1) statuses.push((await login(base, bad)).res.status);
+  assert.deepEqual(statuses, [401, 401, 429]);
+});
+
+test('통계와 조회 조건은 한국 시간으로 계산한다', async (t) => {
+  const { base, db } = await startServer(t);
+  seed(db, '2026-05-01T14:59:59Z'); //               5/1 23:59 KST
+  seed(db, '2026-05-01T15:00:00Z'); //               5/2 00:00 KST
+  seed(db, '2026-05-02T00:30:00Z', { accidentType: '화재 및 폭발 위험', description: '100% 과열' }); // 5/2 09:30 KST
+  seed(db, '2026-05-03T00:10:00Z'); //               5/3 09:10 KST
+  const { json, get } = await login(base);
+
+  const all = await json('/api/admin/stats');
+  assert.equal(all.total, 4);
+  assert.deepEqual(all.days, [{ key: '2026-05-01', count: 1 }, { key: '2026-05-02', count: 2 }, { key: '2026-05-03', count: 1 }]);
+  assert.deepEqual(all.hours.filter((h) => h.count), [{ key: 0, count: 1 }, { key: 9, count: 2 }, { key: 23, count: 1 }]);
+  assert.equal(all.types.length, 8);
+
+  const total = async (q) => (await json(`/api/admin/reports?${new URLSearchParams(q)}`)).total;
+  assert.equal(await total({ from: '2026-05-02', to: '2026-05-02' }), 2);
+  assert.equal(await total({ hour: '9' }), 2);
+  assert.equal(await total({ type: '화재 및 폭발 위험' }), 1);
+  assert.equal(await total({ status: '처리 완료' }), 0);
+  assert.equal(await total({ q: '100%' }), 1);
+  assert.equal(await total({ q: '%' }), 1); // 와일드카드가 아닌 글자로 검색
+  assert.equal(await total({ q: 'SR-20260502' }), 2);
+
+  const filtered = await json(`/api/admin/stats?${new URLSearchParams({ type: '화재 및 폭발 위험' })}`);
+  assert.equal(filtered.total, 1);
+  assert.equal(filtered.types.reduce((n, x) => n + x.count, 0), 4);
+
+  const { items } = await json('/api/admin/reports');
+  assert.equal(items[0].receivedDate, '2026-05-03');
+  for (const q of ['from=2026-02-30', 'from=2026-05-03&to=2026-05-01', 'hour=24', 'type=x', 'status=x']) {
+    assert.equal((await get(`/api/admin/reports?${q}`)).status, 400, q);
+  }
+});
+
+test('상태 변경, 사진 조회, 삭제', async (t) => {
+  const { base, uploads } = await startServer(t);
+  const file = await photo({ date: '2025:03:04 09:08:07' });
+  const first = await submit(base, file);
+  const { json, get } = await login(base);
+  const { id } = (await json('/api/admin/reports')).items[0];
+  const patch = (status) => get(`/api/admin/reports/${id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
+  });
+  assert.equal((await patch('처리 완료')).status, 200);
+  assert.equal((await json(`/api/admin/reports/${id}`)).status, '처리 완료');
+  assert.equal((await patch('이상한 값')).status, 400);
+
+  const original = await get(`/api/admin/reports/${id}/photo/original`);
+  assert.deepEqual(Buffer.from(await original.arrayBuffer()), file);
+  assert.equal((await get(`/api/admin/reports/${id}/photo/thumb`)).headers.get('content-type'), 'image/jpeg');
+  assert.equal((await get(`/api/admin/reports/${id}/photo/constructor`)).status, 404);
+
+  assert.equal((await get(`/api/admin/reports/${id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await get(`/api/admin/reports/${id}`)).status, 404);
+  assert.equal(uploads().length, 0);
+  assert.notEqual((await submit(base, file)).body.receiptNo, first.body.receiptNo); // 번호 재사용 금지
+});
+
+test('엑셀 파일의 항목, 한글, 날짜 형식, 필터', async (t) => {
+  const { base, db } = await startServer(t);
+  await submit(base, await photo({ date: '2025:03:04 09:08:07', gps: SEOUL }), { description: '=1+1 한글 설명\n둘째 줄' });
+  seed(db, '2026-05-01T15:00:00Z', { accidentType: '화재 및 폭발 위험' });
+  const { get } = await login(base);
+
+  const res = await get('/api/admin/export.xlsx');
+  assert.equal(res.headers.get('x-report-count'), '2');
+  assert.match(decodeURIComponent(res.headers.get('content-disposition')), /안전신문고_신고내역_\d{8}_\d{4}\.xlsx/);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(await res.arrayBuffer());
+  const sheet = book.worksheets[0];
+  assert.deepEqual(sheet.getRow(1).values.slice(1), ['신고 접수 번호', '사고 유형', '신고 내용', '사진 촬영 날짜', '사진 촬영 시간',
+    '사고 발생 위치', 'GPS 위도', 'GPS 경도', '신고 접수 날짜', '신고 접수 시간', '처리 상태']);
+  assert.equal(sheet.autoFilter, 'A1:K3');
+  assert.equal(sheet.views[0].ySplit, 1);
+
+  const row = sheet.getRow(2);
+  assert.equal(row.getCell(3).value, '=1+1 한글 설명\n둘째 줄'); // 수식이 아닌 글자로 저장
+  assert.equal(row.getCell(4).value.toISOString(), '2025-03-04T00:00:00.000Z');
+  assert.equal(row.getCell(4).numFmt, 'yyyy-mm-dd');
+  assert.equal(row.getCell(5).numFmt, 'hh:mm:ss');
+  assert.equal(row.getCell(5).value.toISOString().slice(11, 19), '09:08:07');
+  assert.ok(row.getCell(7).value > 37);
+  const empty = sheet.getRow(3);
+  for (const c of [4, 5, 6, 7, 8]) assert.equal(empty.getCell(c).value, '정보 없음');
+  assert.equal(empty.getCell(9).value.toISOString().slice(0, 10), '2026-05-02');
+
+  const fire = await get(`/api/admin/export.xlsx?${new URLSearchParams({ type: '화재 및 폭발 위험' })}`);
+  assert.equal(fire.headers.get('x-report-count'), '1');
+  assert.equal((await get(`/api/admin/export.xlsx?${new URLSearchParams({ status: '반려' })}`)).status, 404);
+});
