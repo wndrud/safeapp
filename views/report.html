@@ -21,7 +21,13 @@
     <a class="brand" href="/admin">안전신문고</a>
     <a class="topbar-link" id="back" href="/admin">목록으로</a>
   </header>
-  <main class="page report" id="report"></main>
+  <main class="page report">
+    <a class="btn back-btn" id="back-button" href="/admin">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg>
+      뒤로가기
+    </a>
+    <div id="report"></div>
+  </main>
   <dialog id="confirm" aria-labelledby="confirm-title">
     <h2 id="confirm-title">이 신고를 삭제할까요?</h2>
     <p>신고 내용과 사진이 모두 삭제되며 되돌릴 수 없습니다.</p>

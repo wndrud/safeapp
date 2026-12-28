@@ -3,7 +3,7 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import { APP_NAME, MAX_PHOTO_MB } from '../public/js/constants.js';
-import { createAuth, getSignupCode } from './auth.js';
+import { createAuth, changeSignupCode, getSignupCode } from './auth.js';
 import { root } from './config.js';
 import { UserError } from './errors.js';
 import { buildWorkbook } from './export.js';
@@ -107,6 +107,7 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
 
   const admin = express.Router();
   admin.use(auth.requireAdmin);
+  admin.post('/signup-code', (req, res) => res.json({ code: changeSignupCode(db) }));
   admin.get('/signup-code', (req, res) => res.json({ code: getSignupCode(db), admins: listAdmins(db) }));
   admin.get('/stats', (req, res) => res.json(reports.getStats(db, reports.parseFilters(req.query))));
   admin.get('/reports', (req, res) => {

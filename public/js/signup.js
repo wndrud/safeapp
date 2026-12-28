@@ -23,7 +23,7 @@ $('division').addEventListener('change', () => {
 });
 $('office').addEventListener('change', () => {
   const office = offices().find((o) => o.name === $('office').value);
-  fill('department', office ? '선택하세요' : '사업소를 먼저 선택하세요',
+  fill('department', office ? '선택하세요' : '처·사업소를 먼저 선택하세요',
     office ? [...office.departments.map((d) => option(d)), option(CUSTOM, '목록에 없음 (직접 입력)')] : []);
   if (office && !office.departments.length) $('department').value = CUSTOM;
   $('department').dispatchEvent(new Event('change'));

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { transaction } from './db.js';
+import { newSignupCode, transaction } from './db.js';
 import { UserError } from './errors.js';
 import { parseProfile } from './profile.js';
 
@@ -49,6 +49,19 @@ export async function saveAdmin(db, username, password) {
 
 const hasAdmin = (db) => Boolean(db.prepare('SELECT 1 FROM admins').get());
 export const getSignupCode = (db) => db.prepare("SELECT value FROM settings WHERE key = 'signup_code'").get().value;
+
+// 코드를 바꾸는 즉시 이전 코드는 지워지고 새 코드만 통한다. 한 번 쓴 코드는 다시 나오지 않는다.
+// 이미 가입한 계정에는 영향이 없다. newCode는 테스트에서 중복 상황을 만들 때만 바꾼다.
+export function changeSignupCode(db, newCode = newSignupCode) {
+  return transaction(db, () => {
+    db.prepare('INSERT OR IGNORE INTO used_signup_codes (code_hash) VALUES (?)').run(sha256(getSignupCode(db)));
+    const used = db.prepare('SELECT 1 FROM used_signup_codes WHERE code_hash = ?');
+    let code;
+    do code = newCode(); while (used.get(sha256(code)));
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'signup_code'").run(code);
+    return code;
+  });
+}
 
 // 화면에서 하는 회원가입. 첫 관리자는 바로 가입하고, 그다음부터는 기존 관리자가 알려준 가입 코드가 필요하다.
 async function signUp(db, username, password, code, body) {

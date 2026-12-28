@@ -119,7 +119,7 @@ for (const name of ['list', 'stats']) {
 
 function renderSummary({ total, statuses }) {
   const button = (cls, status, ...children) => h('button', {
-    class: cls, 'aria-pressed': String(state.status === status),
+    class: cls, 'data-status': status, 'aria-pressed': String(state.status === status),
     onclick: () => update({ status: state.status === status ? '' : status, tab: 'list' }),
   }, ...children);
   $('summary').replaceChildren(
@@ -203,11 +203,27 @@ $('invite').addEventListener('click', async () => {
     const { code, admins } = await apiJson('/api/admin/signup-code');
     $('invite-code').textContent = code;
     $('admins').replaceChildren(...admins.map((a) => h('li', {}, h('strong', {}, a.name ?? a.username),
-      h('span', {}, a.name ? `${a.office} ${a.department}` : '소속 정보 없음'),
+      h('span', {}, a.name ? `${a.office.startsWith(a.division) ? '' : `${a.division} `}${a.office} ${a.department}` : '소속 정보 없음'),
       a.name ? h('span', {}, `${a.rank} · 사번 ${a.employeeNo}`) : null)));
     $('invite-dialog').showModal();
   } catch (err) {
     toast(err.message, true);
+  }
+});
+$('code-change').addEventListener('click', async () => {
+  const button = $('code-change');
+  button.disabled = true;
+  try {
+    $('invite-code').textContent = (await apiJson('/api/admin/signup-code', { method: 'POST' })).code;
+    button.textContent = '새 코드로 바꿨습니다';
+    // 연달아 눌러 방금 만든 코드가 또 바뀌지 않게 잠깐 막는다
+    await new Promise((resolve) => { setTimeout(resolve, 1500); });
+  } catch (err) {
+    $('invite-dialog').close();
+    toast(err.message, true);
+  } finally {
+    button.textContent = '코드 바꾸기';
+    button.disabled = false;
   }
 });
 $('invite-close').addEventListener('click', () => $('invite-dialog').close());

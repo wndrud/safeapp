@@ -50,6 +50,11 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TEXT NOT NULL
 ) STRICT;
 
+-- 예전에 쓴 가입 코드. 같은 코드가 다시 나오지 않게 해시만 남긴다
+CREATE TABLE IF NOT EXISTS used_signup_codes (
+  code_hash TEXT PRIMARY KEY
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -58,7 +63,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 // 헷갈리기 쉬운 0/O, 1/I/L은 뺀다
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const newSignupCode = () => Array.from({ length: 8 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
+export const newSignupCode = () => Array.from({ length: 8 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
 
 export function openDb(dataDir) {
   mkdirSync(path.join(dataDir, 'uploads'), { recursive: true });

@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { changeSignupCode, getSignupCode } from '../server/auth.js';
 import { openDb } from '../server/db.js';
 import { login, startServer } from './helpers.js';
 
@@ -11,7 +12,7 @@ const signup = (base, body) => fetch(`${base}/api/admin/signup`, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 });
 const profile = {
-  division: '대구본부', office: '대구본부 (직할)', department: '안전재난부', rank: '3직급 (차장급)', employeeNo: '12345678', name: '홍길동',
+  division: '대구본부', office: '전력관리처', department: '변전운영부', rank: '3직급 (차장급)', employeeNo: '12345678', name: '홍길동',
 };
 const first = { ...profile, username: 'first', password: 'first-password' };
 const second = { ...profile, username: 'second', password: 'second-password' };
@@ -64,12 +65,12 @@ test('가입 시도를 제한한다', async (t) => {
 
 test('소속, 직급, 사번, 이름을 저장하고 잘못된 값은 거부한다', async (t) => {
   const { base, db } = await startServer(t, { withAdmin: false });
-  const wrong = [{ office: '없는 사업소' }, { division: '경북본부' }, { department: '' }, { rank: '회장' },
+  const wrong = [{ office: '없는 사업소' }, { division: '제주본부' }, { department: '' }, { rank: '회장' },
     { employeeNo: '12a4' }, { employeeNo: '' }, { name: ' ' }];
   for (const change of wrong) assert.equal((await signup(base, { ...first, ...change })).status, 400, JSON.stringify(change));
   assert.equal((await signup(base, { ...first, department: '직접 입력한 부서' })).status, 201);
   const row = db.prepare('SELECT office, department, rank, employee_no, name FROM admins').get();
-  assert.deepEqual({ ...row }, { office: '대구본부 (직할)', department: '직접 입력한 부서', rank: '3직급 (차장급)', employee_no: '12345678', name: '홍길동' });
+  assert.deepEqual({ ...row }, { office: '전력관리처', department: '직접 입력한 부서', rank: '3직급 (차장급)', employee_no: '12345678', name: '홍길동' });
   const { admins } = await (await login(base, first)).json('/api/admin/signup-code');
   assert.equal(admins[0].name, '홍길동');
   assert.ok(!JSON.stringify(admins).includes('hash'));
@@ -77,7 +78,12 @@ test('소속, 직급, 사번, 이름을 저장하고 잘못된 값은 거부한�
 
 test('조직 데이터에 15개 지역본부가 있고 사업소 이름이 겹치지 않는다', () => {
   const { divisions } = JSON.parse(readFileSync(new URL('../public/data/kepco-org.json', import.meta.url), 'utf8'));
-  assert.equal(divisions.filter((d) => d.offices[0].name.endsWith('(직할)')).length, 15);
+  const local = divisions.filter((d) => d.offices.some((o) => o.name === `${d.name} 직속 (안전재난)`));
+  assert.equal(local.length, 15);
+  for (const { name, offices } of local.filter((d) => d.name !== '제주본부')) {
+    assert.deepEqual(offices.slice(0, 3).map((o) => o.name), ['기획관리실', '전력사업처', '전력관리처'], name);
+    assert.ok(offices[2].departments.includes('변전운영부'), name);
+  }
   for (const { name, offices } of divisions) {
     assert.equal(new Set(offices.map((o) => o.name)).size, offices.length, name);
     for (const o of offices) assert.equal(new Set(o.departments).size, o.departments.length, o.name);
@@ -92,4 +98,47 @@ test('소속 항목이 없던 기존 DB도 계정을 유지한 채 열린다', (
   const db = openDb(dir);
   assert.deepEqual({ ...db.prepare('SELECT username, name FROM admins').get() }, { username: 'old', name: null });
   db.close();
+});
+
+test('코드를 바꾸면 이전 코드는 막히고 기존 관리자는 그대로 로그인된다', async (t) => {
+  const { base } = await startServer(t);
+  assert.equal((await fetch(`${base}/api/admin/signup-code`, { method: 'POST' })).status, 401);
+  const admin = await login(base);
+  const { code: before } = await admin.json('/api/admin/signup-code');
+  const { code: after } = await admin.json('/api/admin/signup-code', { method: 'POST' });
+  assert.match(after, /^[A-Z2-9]{8}$/);
+  assert.notEqual(after, before);
+  assert.equal((await admin.json('/api/admin/signup-code')).code, after);
+  assert.equal((await signup(base, { ...second, code: before })).status, 403);
+  assert.equal((await signup(base, { ...second, code: after })).status, 201);
+  assert.equal((await login(base)).res.status, 200);
+});
+
+test('여러 번 바꿔도 마지막 코드 하나만 통한다', async (t) => {
+  const { base, db } = await startServer(t);
+  const admin = await login(base);
+  const old = [getSignupCode(db)];
+  for (let i = 0; i < 5; i += 1) old.push((await admin.json('/api/admin/signup-code', { method: 'POST' })).code);
+  const current = old.pop();
+  for (const code of old) assert.equal((await signup(base, { ...second, code })).status, 403);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM settings WHERE key = 'signup_code'").get().n, 1);
+  assert.equal((await signup(base, { ...second, code: current })).status, 201);
+});
+
+test('예전에 쓴 코드와 지금 코드는 다시 나오지 않는다', async (t) => {
+  const { db } = await startServer(t);
+  const original = getSignupCode(db);
+  assert.equal(changeSignupCode(db, () => 'AAAA2222'), 'AAAA2222');
+  const candidates = [original, 'AAAA2222', original, 'BBBB3333'];
+  assert.equal(changeSignupCode(db, () => candidates.shift()), 'BBBB3333');
+  assert.equal(getSignupCode(db), 'BBBB3333');
+});
+
+test('가입을 처리하는 도중에 코드가 바뀌어도 이전 코드는 막힌다', async (t) => {
+  const { base, db } = await startServer(t);
+  const pending = signup(base, { ...second, code: getSignupCode(db) });
+  await new Promise((resolve) => { setTimeout(resolve, 30); });
+  changeSignupCode(db);
+  assert.equal((await pending).status, 403);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM admins').get().n, 1);
 });

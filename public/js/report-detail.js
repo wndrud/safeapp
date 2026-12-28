@@ -5,6 +5,7 @@ const id = location.pathname.split('/').pop();
 const url = `/api/admin/reports/${encodeURIComponent(id)}`;
 const backUrl = `/admin${sessionStorage.getItem('dashboard') ?? ''}`;
 $('back').href = backUrl;
+$('back-button').href = backUrl;
 
 function render(r) {
   const fact = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value ?? '정보 없음'));
