@@ -47,6 +47,17 @@ a { color: var(--blue); }
   border-bottom: 1px solid var(--line);
 }
 .brand { color: var(--navy); font-size: 23px; font-weight: 800; letter-spacing: -0.03em; text-decoration: none; line-height: 44px; }
+/* 앱 이름 뒤 정중앙에 깔리는 로고 */
+.brand {
+  position: relative; isolation: isolate; color: #000; font-weight: 900;
+  /* 로고와 겹쳐도 읽히도록 글자 바깥에 흰 테두리를 두른다 */
+  text-shadow: 2px 0 #fff, -2px 0 #fff, 0 2px #fff, 0 -2px #fff, 1.5px 1.5px #fff, -1.5px 1.5px #fff, 1.5px -1.5px #fff, -1.5px -1.5px #fff;
+}
+.brand::before {
+  content: ""; position: absolute; inset: -6px 0; z-index: -1;
+  background: url("/images/kepco.png") no-repeat center / contain;
+  opacity: .5;
+}
 .topbar-link {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px;
   border: 0; background: none; color: var(--ink-soft); font-size: 15px; text-decoration: none;
