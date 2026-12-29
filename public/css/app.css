@@ -164,6 +164,11 @@ textarea.input { min-height: 132px; resize: vertical; display: block; }
   background: var(--orange-soft); color: var(--orange-ink); font-size: 14px; font-weight: 600; line-height: 1.55;
 }
 
+.photo-help { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 15px; line-height: 1.55; }
+.photo-help summary { padding: 11px 14px; border-radius: var(--radius); color: #1e459e; font-weight: 700; cursor: pointer; }
+.photo-help h3 { margin: 6px 14px 4px; color: var(--navy); font-size: 15px; font-weight: 800; }
+.photo-help ol { margin: 0 14px 12px; padding-left: 20px; list-style: decimal; }
+.photo-help p { margin: 0 14px; padding: 10px 0 12px; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: 14px; }
 .facts { border-top: 1px solid var(--line); }
 .facts > div { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .facts dt { color: var(--ink-soft); font-size: 15px; }

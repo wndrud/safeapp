@@ -111,6 +111,7 @@ function renderMeta(meta, address) {
       notices.push(h('p', { class: 'hint photo-hint' }, 'iPhone은 사진 선택 화면의 \'옵션\'에서 \'위치\'가 꺼져 있으면 위치 정보를 빼고 전달합니다. 켠 뒤 다시 선택해 보세요.'));
     }
   }
+  if (notices.length) $('photo-help').open = true;
   $('photo-info').replaceChildren(...(facts.length ? [h('dl', { class: 'facts' }, facts)] : []),
     ...(facts.length && notices.length ? [h('div', { style: { height: '10px' } })] : []), ...notices);
 }
