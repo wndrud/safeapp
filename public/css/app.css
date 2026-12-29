@@ -128,7 +128,18 @@ textarea.input { min-height: 132px; resize: vertical; display: block; }
 .notice + .notice { margin-top: 8px; }
 
 /* ---------- 신고 화면 ---------- */
-.lead h1 { text-align: center; text-wrap: balance; color: #fff; font-size: 27px; font-weight: 800; line-height: 1.35; letter-spacing: -0.03em; }
+.lead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0 46px; }
+.lead h1 { width: min-content; color: #fff; font-size: clamp(23px, 7vw, 30px); font-weight: 800; line-height: 1.35; letter-spacing: -0.03em; }
+.lead h1 span { display: inline-block; white-space: nowrap; }
+/* 안내 캐릭터. 영상은 합성 재료라서 보이지 않게 뒤에 둔다 */
+.mascot { position: relative; top: -8px; flex: none; width: 124px; aspect-ratio: 336 / 536; margin: 0 auto; }
+.mascot img, .mascot canvas, .mascot video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mascot video { opacity: .01; z-index: -1; pointer-events: none; }
+.mascot-sound { position: absolute; right: -20px; bottom: -8px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #1e459e; }
+.mascot-sound svg { box-sizing: content-box; padding: 6px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgb(10 25 60 / .35); }
+.mascot-sound[aria-pressed="true"] svg { background: #ffd23c; color: #16325c; }
+.mascot-sound:focus-visible { outline-color: #fff; border-radius: 50%; }
+.mascot-sound[aria-pressed="true"] .when-off, .mascot-sound[aria-pressed="false"] .when-on { display: none; }
 .step { margin-bottom: 14px; }
 .step + .btn { margin-top: 10px; }
 .step-title { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; padding: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: var(--navy); }
