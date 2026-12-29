@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 10 660 1080" role="img" aria-label="흰 안전모를 쓰고 손을 흔드는 남자 캐릭터">
+<defs>
+ <radialGradient id="shell" cx=".36" cy=".2" r=".9"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#f6f8fb"/><stop offset="1" stop-color="#d3dbe8"/></radialGradient>
+ <linearGradient id="iris" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1c1e"/><stop offset=".55" stop-color="#4b3432"/><stop offset="1" stop-color="#8d6658"/></linearGradient>
+ <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2e34"/><stop offset="1" stop-color="#594850"/></linearGradient>
+ <radialGradient id="blush"><stop offset="0" stop-color="#ff9d92" stop-opacity=".75"/><stop offset="1" stop-color="#ff9d92" stop-opacity="0"/></radialGradient>
+ <clipPath id="face"><path id="f" d="M158 330C142 420 148 484 184 524C224 568 290 588 350 588C410 588 476 568 516 524C552 484 558 420 542 330Z"/></clipPath>
+ <clipPath id="torso"><path d="M268 578C240 584 228 604 224 640C216 700 214 770 214 834C300 850 400 850 486 834C486 770 484 700 476 640C472 604 460 584 432 578Z"/></clipPath>
+ <clipPath id="mark"><circle cx="109" cy="109" r="108"/><circle cx="231" cy="109" r="108"/></clipPath>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="350" cy="1052" rx="190" ry="20" fill="#c9d6ec" opacity=".7"/>
+<!-- 다리, 신발 -->
+<path d="M226 810L236 996H338L350 880L362 996H464L474 810Z" fill="#33548f" stroke="#3b2a2e" stroke-width="6"/>
+<path d="M232 960L234 998H338L340 960ZM360 960L362 998H466L468 960Z" fill="#27437a" stroke="#3b2a2e" stroke-width="5"/>
+<path d="M350 850V884M268 870C274 890 288 898 304 898M432 870C426 890 412 898 396 898" stroke="#223a69" stroke-width="4" fill="none"/>
+<path d="M240 996C204 1002 186 1024 190 1052H340V996ZM460 996C496 1002 514 1024 510 1052H360V996Z" fill="#c98a4b" stroke="#3b2a2e" stroke-width="6"/>
+<path d="M190 1040H340V1056H190ZM360 1040H510V1056H360Z" fill="#5a4038" stroke="#3b2a2e" stroke-width="4"/>
+<path d="M262 1008L292 1014M256 1020L288 1026M438 1008L408 1014M444 1020L412 1026" stroke="#fff1dc" stroke-width="5"/>
+<!-- 팔: 조끼가 어깨를 덮도록 먼저 그린다 -->
+<circle cx="506" cy="818" r="27" fill="#fddcc6" stroke="#3b2a2e" stroke-width="5"/><path d="M496 826C500 834 508 836 514 832" stroke="#d79c86" stroke-width="3.500" fill="none"/>
+<path d="M436 596C498 612 546 690 540 792L476 802C478 764 470 716 446 690Z" fill="#3d62a6" stroke="#3b2a2e" stroke-width="6"/>
+<path d="M472 778L542 768L543 796L475 806Z" fill="#27437a" stroke="#3b2a2e" stroke-width="5"/>
+<path d="M112 640L70 606" stroke="#3b2a2e" stroke-width="33" fill="none"/><path d="M112 632L84 578" stroke="#3b2a2e" stroke-width="33" fill="none"/><path d="M120 628L112 566" stroke="#3b2a2e" stroke-width="33" fill="none"/><path d="M130 632L140 576" stroke="#3b2a2e" stroke-width="33" fill="none"/><path d="M132 652L166 622" stroke="#3b2a2e" stroke-width="33" fill="none"/><circle cx="118" cy="650" r="36" fill="#fddcc6" stroke="#3b2a2e" stroke-width="5"/><path d="M112 640L70 606" stroke="#fddcc6" stroke-width="24" fill="none"/><path d="M112 632L84 578" stroke="#fddcc6" stroke-width="24" fill="none"/><path d="M120 628L112 566" stroke="#fddcc6" stroke-width="24" fill="none"/><path d="M130 632L140 576" stroke="#fddcc6" stroke-width="24" fill="none"/><path d="M132 652L166 622" stroke="#fddcc6" stroke-width="24" fill="none"/>
+<path d="M106 654C114 664 126 664 134 654" stroke="#d79c86" stroke-width="3.500" fill="none"/>
+<path d="M270 596C234 612 212 648 184 684L160 668L98 702C112 752 156 778 202 764C240 752 262 724 280 696Z" fill="#3d62a6" stroke="#3b2a2e" stroke-width="6"/>
+<path d="M150 658L90 692L104 722L168 684Z" fill="#27437a" stroke="#3b2a2e" stroke-width="5"/>
+<path d="M186 686C182 696 176 702 168 706" stroke="#27437a" stroke-width="5" fill="none"/>
+<!-- 몸통 -->
+<path d="M268 578C240 584 228 604 224 640C216 700 214 770 214 834C300 850 400 850 486 834C486 770 484 700 476 640C472 604 460 584 432 578Z" fill="#3d62a6" stroke="#3b2a2e" stroke-width="6"/>
+<g clip-path="url(#torso)"><path d="M200 560H500V860H200Z" fill="#ff9440"/>
+<path d="M446 570C462 680 464 760 456 860H500V570Z" fill="#ea7626" opacity=".55"/>
+<path d="M262 570H296V860H262ZM404 570H438V860H404ZM200 752H500V786H200Z" fill="#f4f7cf"/><path d="M262 570V752M296 570V752M404 570V752M438 570V752M200 752H500M200 786H500M262 786V860M296 786V860M404 786V860M438 786V860" stroke="#c5cc86" stroke-width="3"/></g>
+<path d="M350 650V846" stroke="#8d4315" stroke-width="5"/>
+<path d="M304 584L350 660L396 584Z" fill="#fff" stroke="#3b2a2e" stroke-width="5"/>
+<path d="M286 570L268 604L322 650L350 660ZM414 570L432 604L378 650L350 660Z" fill="#4a74bd" stroke="#3b2a2e" stroke-width="5"/>
+<!-- 뒷머리 -->
+<path d="M150 296C112 336 104 384 118 420C108 424 100 422 92 416C96 446 112 466 136 472C132 482 126 488 118 492C146 512 176 508 200 496H500C524 508 554 512 582 492C574 488 568 482 564 472C588 466 604 446 608 416C600 422 592 424 582 420C596 384 588 336 550 296Z" fill="url(#hair)" stroke="#3b2a2e" stroke-width="6"/>
+<!-- 귀 -->
+<path d="M160 436C132 420 116 442 122 470C128 498 152 512 172 498ZM540 436C568 420 584 442 578 470C572 498 548 512 528 498Z" fill="#fddcc6" stroke="#3b2a2e" stroke-width="5"/>
+<path d="M150 452C138 452 136 466 144 478M550 452C562 452 564 466 556 478" stroke="#d79c86" stroke-width="4" fill="none"/>
+<!-- 얼굴 -->
+<use href="#f" fill="#ffe5d3" stroke="#3b2a2e" stroke-width="6"/>
+<g clip-path="url(#face)"><path d="M130 320H570V396C520 380 460 372 350 392C250 372 180 380 130 400Z" fill="#f3bfa4" opacity=".8"/>
+<ellipse cx="206" cy="508" rx="42" ry="26" fill="url(#blush)"/><ellipse cx="494" cy="508" rx="42" ry="26" fill="url(#blush)"/></g>
+<path d="M192 512L200 502M206 514L214 504M486 514L494 504M500 512L508 502" stroke="#f08a80" stroke-width="3" opacity=".7"/>
+<g transform="translate(262 446) scale(1 1)">
+ <ellipse rx="37" ry="45" fill="#fff"/><ellipse cx="2" cy="1" rx="33" ry="43" fill="url(#iris)"/><ellipse cx="2" cy="-2" rx="18" ry="26" fill="#1c1214"/>
+ <ellipse cx="2" cy="27" rx="18" ry="10" fill="#b98d78" opacity=".35"/>
+ <circle cx="15" cy="-19" r="11.500" fill="#fff"/><circle cx="-12" cy="18" r="5.500" fill="#fff" opacity=".9"/>
+ <path d="M-43 -8C-40 -38 -20 -52 0 -52C20 -52 38 -40 41 -14C32 -32 18 -41 0 -41C-18 -41 -34 -30 -43 -8Z" fill="#2a1c1f"/>
+ <path d="M-20 44C-8 49 10 49 22 43" stroke="#6b4a47" stroke-width="3.500" fill="none"/></g><g transform="translate(438 446) scale(-1 1)">
+ <ellipse rx="37" ry="45" fill="#fff"/><ellipse cx="2" cy="1" rx="33" ry="43" fill="url(#iris)"/><ellipse cx="2" cy="-2" rx="18" ry="26" fill="#1c1214"/>
+ <ellipse cx="2" cy="27" rx="18" ry="10" fill="#b98d78" opacity=".35"/>
+ <circle cx="-15" cy="-19" r="11.500" fill="#fff"/><circle cx="12" cy="18" r="5.500" fill="#fff" opacity=".9"/>
+ <path d="M-43 -8C-40 -38 -20 -52 0 -52C20 -52 38 -40 41 -14C32 -32 18 -41 0 -41C-18 -41 -34 -30 -43 -8Z" fill="#2a1c1f"/>
+ <path d="M-20 44C-8 49 10 49 22 43" stroke="#6b4a47" stroke-width="3.500" fill="none"/></g>
+<path d="M346 497C350 501 354 501 357 498" stroke="#d58f78" stroke-width="4.500" fill="none"/>
+<path d="M322 526C336 541 364 541 378 526" stroke="#7a3f3c" stroke-width="5.500" fill="none"/>
+<!-- 앞머리 --><g transform="translate(0 40) scale(1 .85)">
+<path d="M152 290C136 340 140 400 164 446C166 424 172 408 184 394C184 408 188 418 196 426C204 402 220 386 240 374C238 386 242 396 250 404C268 380 306 366 338 330C340 356 350 376 366 388C366 378 368 370 372 362C392 384 424 392 452 398C450 390 450 384 452 376C480 390 500 408 508 428C514 420 516 410 516 398C528 412 534 428 536 446C560 400 564 340 548 290Z" fill="url(#hair)" stroke="#3b2a2e" stroke-width="5"/>
+<path d="M196 350C188 366 184 378 184 390M282 340C268 358 252 366 242 374M420 344C430 360 442 370 452 376M500 346C510 362 516 380 516 396" stroke="#7a6670" stroke-width="5" fill="none"/>
+</g>
+<path d="M228 386C240 377 258 375 274 380M426 380C442 375 460 377 472 386" stroke="#33262b" stroke-width="7" fill="none"/>
+<!-- 안전모 --><g transform="translate(0 -14) scale(1 .97)">
+<path d="M126 312C112 150 208 52 356 50C504 50 590 154 574 312C450 340 250 340 126 312Z" fill="url(#shell)" stroke="#3b2a2e" stroke-width="6"/>
+<path d="M480 84C548 140 580 220 570 310L510 321C546 236 536 146 480 84Z" fill="#b4c0d5" opacity=".42"/>
+<path d="M350 52C338 90 332 124 332 152" stroke="#ccd4e1" stroke-width="5" fill="none"/>
+<path d="M172 196C186 150 210 118 242 100" stroke="#fff" stroke-width="16" fill="none"/>
+<g transform="translate(446 206) skewY(4) scale(.38 .44) translate(-170 -109)" clip-path="url(#mark)"><rect width="340" height="218" fill="#e0232b"/><path d="M12 175L240 -5M26 183L254 3M40 191L267 11M55 199L280 19M69 207L294 27M83 215L308 35M97 223L321 43" fill="none" stroke="#fff" stroke-width="7.500"/></g>
+<text transform="translate(154 276) rotate(5) skewX(-4)" font-family="'Malgun Gothic','Noto Sans KR',sans-serif" font-weight="800" font-size="42" textLength="142" lengthAdjust="spacingAndGlyphs" fill="#2f2f9c">한국전력</text>
+<path d="M114 304C250 336 450 336 588 298C618 308 632 322 628 334C480 374 240 372 116 336C104 326 104 312 114 304Z" fill="#fcfdff" stroke="#3b2a2e" stroke-width="6"/>
+<path d="M122 334C250 364 480 364 622 332C490 352 250 352 122 334Z" fill="#bcc7da"/>
+</g></g></svg>
