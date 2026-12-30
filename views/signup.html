@@ -20,23 +20,27 @@
     <a class="topbar-link" href="/">신고 화면으로</a>
   </header>
   <main class="page login">
+    <a class="btn back-btn" href="/admin/login">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg>
+      뒤로가기
+    </a>
     <h1>관리자 회원가입</h1>
     <form id="form">
       <div class="field">
         <label class="label" for="division">본사·지역본부</label>
-        <input class="input" id="division" required minlength="2" maxlength="40">
+        <input class="input" id="division" placeholder="예) 서울본부" required minlength="2" maxlength="40">
       </div>
       <div class="field">
         <label class="label" for="office">처·사업소</label>
-        <input class="input" id="office" maxlength="40">
+        <input class="input" id="office" placeholder="예) 전력사업처" maxlength="40">
       </div>
       <div class="field">
         <label class="label" for="department">부서</label>
-        <input class="input" id="department" required minlength="2" maxlength="40">
+        <input class="input" id="department" placeholder="예) 안전재난부" required minlength="2" maxlength="40">
       </div>
       <div class="field">
         <label class="label" for="rank">직급</label>
-        <input class="input" id="rank" required minlength="2" maxlength="30">
+        <input class="input" id="rank" placeholder="예) 부장" required minlength="2" maxlength="30">
       </div>
       <div class="field">
         <label class="label" for="employee-no">사번</label>
@@ -61,7 +65,7 @@
         <input class="input" id="again" type="password" autocomplete="new-password" required>
       </div>
       <div class="field" id="code-field" hidden>
-        <label class="label" for="code">가입 코드 <span class="label-note">관리자 인증을 위한 코드입니다</span></label>
+        <label class="label" for="code">가입 코드 <span class="label-note">관리자 인증을 위한 필수 코드입니다</span></label>
         <input class="input" id="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="20" aria-describedby="code-hint">
         <p class="hint" id="code-hint">기존 관리자가 대시보드의 ‘관리자 추가’에서 확인할 수 있습니다.</p>
       </div>

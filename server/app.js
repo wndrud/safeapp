@@ -66,6 +66,12 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
   app.use('/vendor/leaflet', express.static(path.join(root, 'node_modules/leaflet/dist')));
 
   /* ---------- 일반 사용자 ---------- */
+  // 첫 화면에 로그인한 관리자 이름을 보여주기 위한 것. 로그인하지 않았으면 null
+  app.get('/api/session', (req, res) => {
+    const admin = auth.currentAdmin(req);
+    res.set('Cache-Control', 'private, no-store').json({ name: admin && (admin.name || admin.username) });
+  });
+
   app.post('/api/geocode', helperLimit, json, async (req, res) => {
     const { latitude, longitude } = req.body ?? {};
     const valid = Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;

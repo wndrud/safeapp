@@ -16,13 +16,17 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/admin">안전신문고</a>
+    <a class="brand" href="/">안전신문고</a>
     <div class="topbar-links">
       <button class="topbar-link" id="invite">관리자 추가</button>
       <button class="topbar-link" id="logout">로그아웃</button>
     </div>
   </header>
   <main class="page dash" id="dash">
+    <a class="btn back-btn" href="/">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg>
+      뒤로가기
+    </a>
     <h1 class="sr-only">관리자 대시보드</h1>
     <div class="dash-top">
       <div class="period-box">
@@ -70,7 +74,7 @@
     <ul class="code-guide">
       <li><strong>바꾸기 전까지 같은 코드입니다</strong>자동으로 바뀌지 않습니다.</li>
       <li><strong>바꾸면 새 코드만 쓸 수 있습니다</strong>이전 코드는 바로 없어집니다. 기존 관리자는 그대로 로그인됩니다.</li>
-      <li class="is-warning"><strong>함께 일하는 사람에게만 알려 주세요</strong>가입하면 모든 신고를 보고 삭제할 수 있습니다.</li>
+      <li class="is-warning"><strong>관리자 권한을 가진 사람에게만 알려 주세요</strong>가입하면 모든 신고를 보고 삭제할 수 있습니다.</li>
     </ul>
     <h3>등록된 관리자</h3>
     <ul class="admins" id="admins"></ul>

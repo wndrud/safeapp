@@ -106,7 +106,7 @@ export function createAuth(db) {
     const token = readToken(req);
     if (!token) return null;
     return db.prepare(`
-      SELECT a.id, a.username FROM sessions s JOIN admins a ON a.id = s.admin_id
+      SELECT a.id, a.username, a.name FROM sessions s JOIN admins a ON a.id = s.admin_id
       WHERE s.token_hash = ? AND s.expires_at > ?
     `).get(sha256(token), new Date().toISOString()) ?? null;
   }

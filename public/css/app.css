@@ -55,7 +55,7 @@ a { color: var(--blue); }
   background: var(--bg);
   box-shadow: 0 1px 0 var(--line);
 }
-.brand { color: var(--navy); font-size: 23px; font-weight: 800; letter-spacing: -0.03em; text-decoration: none; line-height: 44px; }
+.brand { flex: none; white-space: nowrap; color: var(--navy); font-size: 23px; font-weight: 800; letter-spacing: -0.03em; text-decoration: none; line-height: 44px; }
 /* 앱 이름 뒤 정중앙에 깔리는 로고 */
 .brand {
   position: relative; isolation: isolate; color: #1e459e; font-weight: 900;
@@ -74,6 +74,12 @@ a { color: var(--blue); }
 .topbar-links { display: flex; gap: 12px; }
 .topbar-link { font-weight: 600; }
 .topbar-link:hover { color: var(--blue); }
+.session { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.session .topbar-link { flex: none; font-size: 14px; }
+.session-link { display: flex; flex-wrap: wrap; column-gap: 4px; min-width: 0; padding: 7px 11px; border-radius: 14px; background: var(--blue-soft); color: #1e459e; font-size: 14px; line-height: 1.35; text-decoration: none; }
+.session-link b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.session-link span { white-space: nowrap; font-weight: 600; }
+.session-link:hover { background: #d9e6fa; }
 
 .page { position: relative; max-width: 600px; margin: 0 auto; padding: 24px 20px calc(40px + env(safe-area-inset-bottom)); }
 
@@ -129,7 +135,7 @@ textarea.input { min-height: 132px; resize: vertical; display: block; }
 
 /* ---------- 신고 화면 ---------- */
 .lead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0 46px; }
-.lead h1 { width: min-content; color: #fff; font-size: clamp(23px, 7vw, 30px); font-weight: 800; line-height: 1.35; letter-spacing: -0.03em; }
+.lead h1 { position: relative; left: clamp(16px, 5.3vw, 24px); width: min-content; color: #fff; font-size: clamp(23px, 7vw, 30px); font-weight: 800; line-height: 1.35; letter-spacing: -0.03em; }
 .lead h1 span { display: inline-block; white-space: nowrap; }
 /* 안내 캐릭터. 영상은 합성 재료라서 보이지 않게 뒤에 둔다 */
 .mascot { position: relative; top: -8px; flex: none; width: 124px; aspect-ratio: 336 / 536; margin: 0 auto; }
@@ -186,7 +192,7 @@ dialog p { margin-top: 10px; }
 .receipt strong { display: block; color: var(--navy); font-size: 22px; user-select: all; overflow-wrap: normal; }
 .code-guide { display: grid; gap: 8px; margin-top: 14px; }
 .code-guide li { padding: 11px 14px; border-radius: var(--radius); background: var(--page); font-size: 15px; line-height: 1.5; }
-.code-guide strong { display: block; color: var(--navy); font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+.code-guide strong { display: block; white-space: nowrap; color: var(--navy); font-size: clamp(12px, 3.8vw, 16px); font-weight: 800; letter-spacing: -0.02em; }
 .code-guide .is-warning { background: var(--orange-soft); }
 .code-guide .is-warning strong { color: var(--orange-ink); }
 .admins { margin-top: 8px; border-top: 1px solid var(--line); }
@@ -218,6 +224,7 @@ dialog h3 { margin-top: 20px; font-size: 16px; }
 .login-roomy .btn { min-height: 56px; margin-top: 28px; font-size: 17px; }
 .login-roomy .login-alt { margin-top: 28px; }
 .login-alt { margin-top: 20px; text-align: center; color: var(--ink-soft); }
+.login-note { margin-top: 4px; text-align: center; color: var(--ink-soft); font-size: 13px; line-height: 1.5; }
 .login-alt a { display: inline-block; padding: 8px 4px; font-weight: 600; }
 
 /* ---------- 대시보드 ---------- */
@@ -337,6 +344,10 @@ details.table td { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- 신고 상세 ---------- */
 .back-btn { gap: 5px; min-height: 40px; margin-bottom: 14px; padding: 6px 14px 6px 10px; border-radius: 10px; font-size: 15px; border-color: #1e459e; color: #1e459e; box-shadow: var(--shadow); }
+/* 로그인·회원가입은 제목 띠 안의 왼쪽 위에 놓는다 */
+.page.login .back-btn { position: absolute; top: 14px; left: 20px; z-index: 1; min-height: 40px; margin: 0; font-size: 15px; border-color: transparent; }
+.page.login .back-btn + h1 { padding-top: 68px; }
+.login .back-btn:focus-visible { outline-color: #fff; }
 .report h1 { margin: 4px 0 2px; color: var(--navy); font-size: 23px; line-height: 1.35; }
 .report section { margin-top: 14px; }
 .report section:last-child { padding: 0; background: none; box-shadow: none; }
@@ -351,6 +362,8 @@ details.table td { text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: no-preference) {
   .btn, .chip, .input, .card, .photo-pick, .topbar-link { transition: background-color .15s, border-color .15s, box-shadow .15s, transform .1s; }
   .btn:active:not(:disabled), .photo-pick:active { transform: scale(.985); }
+  .photo-pick svg { animation: float 1.5s ease-in-out infinite alternate; }
+  @keyframes float { from { transform: translateY(3px); } to { transform: translateY(-5px); } }
   dialog[open] { animation: rise .18s ease-out; }
   @keyframes rise { from { transform: translateY(16px); opacity: 0; } }
 }

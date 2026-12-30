@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { changeSignupCode, getSignupCode } from '../server/auth.js';
 import { openDb } from '../server/db.js';
-import { login, startServer } from './helpers.js';
+import { ADMIN, login, startServer } from './helpers.js';
 
 const signup = (base, body) => fetch(`${base}/api/admin/signup`, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -26,6 +26,22 @@ test('첫 관리자는 바로 가입되고 로그인된다', async (t) => {
   assert.equal((await fetch(`${base}/api/admin/reports`, { headers: { cookie } })).status, 200);
   assert.equal((await login(base, first)).res.status, 200);
   assert.deepEqual(await (await fetch(`${base}/api/admin/signup`)).json(), { needsCode: true });
+});
+
+test('첫 화면용 로그인 상태는 이름만 알려주고, 로그아웃하면 사라진다', async (t) => {
+  const { base } = await startServer(t);
+  const guest = await fetch(`${base}/api/session`);
+  assert.match(guest.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(await guest.json(), { name: null });
+
+  const unnamed = await login(base); // 터미널에서 만든 계정은 이름이 없어 아이디를 보여준다
+  assert.deepEqual(await unnamed.json('/api/session'), { name: ADMIN.username });
+  const { code } = await unnamed.json('/api/admin/signup-code');
+  await signup(base, { ...first, code });
+  const named = await login(base, first);
+  assert.deepEqual(await named.json('/api/session'), { name: '홍길동' });
+  await named.get('/api/admin/logout', { method: 'POST' });
+  assert.deepEqual(await named.json('/api/session'), { name: null });
 });
 
 test('두 번째부터는 가입 코드가 필요하고, 코드는 관리자만 볼 수 있다', async (t) => {

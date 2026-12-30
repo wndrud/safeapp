@@ -14,11 +14,16 @@
   <meta name="description" content="현장의 안전사고와 위험 요소를 사진으로 제보하세요.">
   <script type="module" src="/js/report-form.js"></script>
   <script type="module" src="/js/guide.js"></script>
+  <script type="module" src="/js/session.js"></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/">안전신문고</a>
-    <a class="topbar-link" href="/admin/login">관리자 로그인</a>
+    <a class="topbar-link" id="login-link" href="/admin/login">관리자 로그인</a>
+    <div class="session" id="session" hidden>
+      <a class="session-link" href="/admin" title="관리자 화면 열기"><b id="session-name"></b> <span>로그인 중 ›</span></a>
+      <button type="button" class="topbar-link" id="logout">로그아웃</button>
+    </div>
   </header>
   <main class="page">
     <div class="lead">
