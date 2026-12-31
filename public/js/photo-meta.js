@@ -25,6 +25,19 @@ export async function readPhotoMeta(exifr, bytes) {
   };
 }
 
+// 사진이 여러 장이면 촬영 일시와 위치가 모두 있는 첫 사진을 쓴다. 그런 사진이 없으면 각각 먼저 나오는 값을 쓴다.
+export function combineMeta(metas) {
+  const both = metas.find((m) => m.takenDate && m.latitude !== null);
+  const taken = both ?? metas.find((m) => m.takenDate);
+  const gps = both ?? metas.find((m) => m.latitude !== null);
+  return {
+    takenDate: taken?.takenDate ?? null,
+    takenTime: taken?.takenTime ?? null,
+    latitude: gps?.latitude ?? null,
+    longitude: gps?.longitude ?? null,
+  };
+}
+
 export function parseExifDate(value, now = Date.now()) {
   const m = /^(\d{4})[:\-/](\d{2})[:\-/](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(String(value ?? ''));
   if (!m) return null;

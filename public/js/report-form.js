@@ -1,12 +1,10 @@
 import exifr from '/vendor/exifr/full.esm.js';
-import { ACCIDENT_TYPES, MAX_DESCRIPTION, MAX_PHOTO_MB } from './constants.js';
+import { ACCIDENT_TYPES, MAX_DESCRIPTION, MAX_PHOTO_MB, MAX_PHOTOS, MAX_TOTAL_MB } from './constants.js';
 import { $, api, apiJson, h, isIos, NETWORK_ERROR, sendJson, showError } from './dom.js';
-import { readPhotoMeta } from './photo-meta.js';
+import { combineMeta, readPhotoMeta } from './photo-meta.js';
 
-let photo = null;
-let previewUrl = null;
+let photos = []; // { file, url, meta, view, tile }
 let submissionKey = newKey();
-let selection = 0; // 사진을 빠르게 바꿨을 때 이전 사진의 분석 결과를 버리기 위한 번호
 
 // crypto.randomUUID는 HTTPS에서만 동작하므로 getRandomValues를 쓴다
 function newKey() {
@@ -18,78 +16,124 @@ $('type').addEventListener('change', () => { if ($('type').value) showError($('t
 
 /* ---------- 사진 ---------- */
 
-for (const id of ['pick', 'change']) $(id).addEventListener('click', () => $('photo').click());
+for (const id of ['pick', 'add']) $(id).addEventListener('click', () => $('photo').click());
 $('photo').addEventListener('change', (event) => {
-  const [file] = event.target.files;
+  const files = [...event.target.files];
   event.target.value = ''; // 같은 사진을 다시 골라도 change가 발생하도록
-  if (file) selectPhoto(file);
+  if (files.length) addPhotos(files);
 });
-$('remove').addEventListener('click', () => { clearPhoto(); $('pick').focus(); });
 
-function clearPhoto() {
-  selection += 1;
-  photo = null;
-  if (previewUrl) URL.revokeObjectURL(previewUrl);
-  previewUrl = null;
-  $('preview').replaceChildren();
-  $('photo-info').replaceChildren();
-  $('photo-area').hidden = true;
-  $('pick').hidden = false;
-}
-
-async function selectPhoto(file) {
-  const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|hei[cf])$/i.test(file.name);
-  if (!isImage) return showError($('photo-error'), 'JPG, PNG, WEBP, HEIC 형식의 사진만 첨부할 수 있습니다.');
-  if (file.size > MAX_PHOTO_MB * 1024 * 1024) return showError($('photo-error'), `사진 용량은 ${MAX_PHOTO_MB}MB 이하여야 합니다.`);
-
-  clearPhoto();
-  const current = selection;
-  photo = file;
-  showError($('photo-error'));
-  $('pick').hidden = true;
-  $('photo-area').hidden = false;
-  $('photo-info').replaceChildren(h('p', { class: 'hint' }, '사진 정보를 확인하고 있습니다…'));
-  showPreview(file, current);
-
-  const bytes = new Uint8Array(await file.arrayBuffer().catch(() => new ArrayBuffer(0)));
-  if (current !== selection) return;
-  if (!bytes.length) {
-    clearPhoto();
-    return showError($('photo-error'), '사진 파일을 읽을 수 없습니다. 다른 사진을 선택해 주세요.');
+function addPhotos(files) {
+  const problems = new Set();
+  for (const file of files) {
+    const problem = checkFile(file);
+    if (problem) problems.add(problem);
+    else addPhoto(file);
   }
-  const meta = await readPhotoMeta(exifr, bytes);
-  if (current !== selection) return;
-  renderMeta(meta, null);
-  if (meta.latitude === null) return;
-
-  const { address } = await apiJson('/api/geocode', sendJson('POST', { latitude: meta.latitude, longitude: meta.longitude }))
-    .catch(() => ({ address: null }));
-  if (current !== selection) return;
-  renderMeta(meta, address ?? '');
+  showError($('photo-error'), [...problems].join(' '));
+  refreshPhotos();
 }
 
-function showPreview(file, current) {
-  previewUrl = URL.createObjectURL(file);
-  const img = h('img', { src: previewUrl, alt: '선택한 현장 사진' });
+function checkFile(file) {
+  const same = (p) => p.file.name === file.name && p.file.size === file.size && p.file.lastModified === file.lastModified;
+  const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|hei[cf])$/i.test(file.name);
+  const total = photos.reduce((sum, p) => sum + p.file.size, file.size);
+  if (!isImage) return 'JPG, PNG, WEBP, HEIC 형식의 사진만 첨부할 수 있습니다.';
+  if (photos.some(same)) return '이미 추가한 사진은 뺐습니다.';
+  if (photos.length >= MAX_PHOTOS) return `사진은 최대 ${MAX_PHOTOS}장까지 첨부할 수 있습니다.`;
+  if (file.size > MAX_PHOTO_MB * 1024 * 1024) return `사진 용량은 ${MAX_PHOTO_MB}MB 이하여야 합니다.`;
+  if (total > MAX_TOTAL_MB * 1024 * 1024) return `사진을 모두 합쳐 ${MAX_TOTAL_MB}MB 이하여야 합니다.`;
+  return null;
+}
+
+function addPhoto(file) {
+  const photo = { file, url: URL.createObjectURL(file), meta: null, view: h('div', {}), tile: null };
+  photo.tile = h('div', { class: 'photo-tile' }, photo.view,
+    h('button', { type: 'button', onclick: () => { removePhoto(photo); showError($('photo-error')); (photos.length ? $('add') : $('pick')).focus(); } }));
+  photo.tile.lastChild.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>';
+  photos.push(photo);
+  $('add').before(photo.tile);
+  showPreview(photo);
+  readMeta(photo);
+}
+
+function removePhoto(photo) {
+  if (!photos.includes(photo)) return;
+  photos = photos.filter((p) => p !== photo);
+  URL.revokeObjectURL(photo.url);
+  photo.tile.remove();
+  refreshPhotos();
+}
+
+function clearPhotos() {
+  photos.forEach(removePhoto);
+}
+
+function refreshPhotos() {
+  $('pick').hidden = photos.length > 0;
+  $('photo-area').hidden = photos.length === 0;
+  $('add').hidden = photos.length >= MAX_PHOTOS;
+  $('photo-count').textContent = `사진 ${photos.length} / ${MAX_PHOTOS}장`;
+  photos.forEach((p, i) => p.tile.lastChild.setAttribute('aria-label', `${i + 1}번째 사진 삭제`));
+  refreshMeta();
+}
+
+async function readMeta(photo) {
+  const bytes = new Uint8Array(await photo.file.arrayBuffer().catch(() => new ArrayBuffer(0)));
+  if (!photos.includes(photo)) return;
+  if (!bytes.length) return rejectPhoto(photo, '사진 파일을 읽을 수 없습니다. 다른 사진을 선택해 주세요.');
+  photo.meta = await readPhotoMeta(exifr, bytes);
+  refreshMeta();
+}
+
+function rejectPhoto(photo, message) {
+  removePhoto(photo);
+  showError($('photo-error'), message);
+}
+
+const addresses = new Map(); // 좌표별 주소. null = 확인 중, '' = 변환 실패
+
+function refreshMeta() {
+  if (!photos.length) return $('photo-info').replaceChildren();
+  if (photos.some((p) => !p.meta)) {
+    return $('photo-info').replaceChildren(h('p', { class: 'hint' }, '사진 정보를 확인하고 있습니다…'));
+  }
+  const meta = combineMeta(photos.map((p) => p.meta));
+  const { latitude, longitude } = meta;
+  const key = `${latitude},${longitude}`;
+  if (latitude !== null && !addresses.has(key)) {
+    addresses.set(key, null);
+    apiJson('/api/geocode', sendJson('POST', { latitude, longitude })).catch(() => ({ address: null })).then(({ address }) => {
+      addresses.set(key, address ?? '');
+      refreshMeta();
+    });
+  }
+  renderMeta(meta, addresses.get(key) ?? null);
+}
+
+const previewImage = (photo) => h('img', { src: photo.url, alt: '선택한 현장 사진' });
+
+function showPreview(photo) {
+  const img = previewImage(photo);
   img.addEventListener('error', async () => {
+    if (!photos.includes(photo)) return;
     // HEIC를 표시하지 못하는 브라우저: 서버에서 JPEG로 바꿔 보여준다
-    $('preview').replaceChildren(h('p', {}, '미리보기를 준비하고 있습니다…'));
+    photo.view.replaceChildren(h('p', {}, '미리보기를 준비하고 있습니다…'));
     const body = new FormData();
-    body.append('photo', file);
+    body.append('photo', photo.file);
     try {
       const blob = await (await api('/api/photo-preview', { method: 'POST', body })).blob();
-      if (current !== selection) return;
-      URL.revokeObjectURL(previewUrl);
-      previewUrl = URL.createObjectURL(blob);
-      $('preview').replaceChildren(h('img', { src: previewUrl, alt: '선택한 현장 사진' }));
+      if (!photos.includes(photo)) return;
+      URL.revokeObjectURL(photo.url);
+      photo.url = URL.createObjectURL(blob);
+      photo.view.replaceChildren(previewImage(photo));
     } catch (err) {
-      if (current !== selection) return;
-      if (err.message === NETWORK_ERROR) return $('preview').replaceChildren(h('p', {}, '미리보기를 표시할 수 없습니다.'));
-      clearPhoto();
-      showError($('photo-error'), err.message);
+      if (!photos.includes(photo)) return;
+      if (err.message === NETWORK_ERROR) return photo.view.replaceChildren(h('p', {}, '미리보기를 표시할 수 없습니다.'));
+      rejectPhoto(photo, err.message);
     }
   }, { once: true });
-  $('preview').replaceChildren(img);
+  photo.view.replaceChildren(img);
 }
 
 // address: null = 아직 확인 중, '' = 변환 실패
@@ -131,23 +175,24 @@ $('form').addEventListener('submit', async (event) => {
   if (sending) return;
   const type = $('type').value;
   const description = $('description').value.trim();
-  showError($('photo-error'), photo ? null : '현장 사진을 첨부해 주세요.');
+  showError($('photo-error'), photos.length ? null : '현장 사진을 첨부해 주세요.');
   showError($('type-error'), type ? null : '사고 유형을 선택해 주세요.');
   showError($('description-error'), description ? null : '위험 상황에 대한 설명을 입력해 주세요.');
   showError($('submit-error'));
-  const firstProblem = !photo ? 'step-photo' : !type ? 'step-type' : !description ? 'step-description' : null;
+  const firstProblem = !photos.length ? 'step-photo' : !type ? 'step-type' : !description ? 'step-description' : null;
   if (firstProblem) return $(firstProblem).scrollIntoView({ block: 'center' });
 
   const body = new FormData();
   body.append('submissionKey', submissionKey);
   body.append('accidentType', type);
   body.append('description', description);
-  body.append('photo', photo);
+  photos.forEach((p) => body.append('photo', p.file));
+  const uploadTimeout = 120_000 + 60_000 * (photos.length - 1);
 
   sending = true;
   $('submit').disabled = true;
   try {
-    const { receiptNo } = await upload(body, (text) => { $('submit').textContent = text; });
+    const { receiptNo } = await upload(body, uploadTimeout, (text) => { $('submit').textContent = text; });
     $('receipt-no').textContent = receiptNo;
     $('done').showModal();
   } catch (err) {
@@ -161,12 +206,12 @@ $('form').addEventListener('submit', async (event) => {
 });
 
 // 업로드 진행률이 필요해서 fetch 대신 XMLHttpRequest를 쓴다
-function upload(body, onProgress) {
+function upload(body, timeout, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/reports');
     xhr.responseType = 'json';
-    xhr.timeout = 120_000;
+    xhr.timeout = timeout;
     onProgress('접수하는 중…');
     xhr.upload.onprogress = (e) => {
       const percent = Math.round((e.loaded / e.total) * 100);
@@ -184,7 +229,7 @@ function upload(body, onProgress) {
 $('done-ok').addEventListener('click', () => $('done').close());
 $('done').addEventListener('close', () => {
   $('form').reset();
-  clearPhoto();
+  clearPhotos();
   $('counter').textContent = `0 / ${MAX_DESCRIPTION}자`;
   submissionKey = newKey();
   window.scrollTo(0, 0);

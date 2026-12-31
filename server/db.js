@@ -26,6 +26,16 @@ CREATE TABLE IF NOT EXISTS reports (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS reports_received ON reports (received_at DESC);
 
+-- 두 번째 사진부터. 첫 사진은 reports에 있다
+CREATE TABLE IF NOT EXISTS report_photos (
+  report_id  TEXT NOT NULL REFERENCES reports (id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,                  -- 1부터 (첫 사진이 0번)
+  image_path TEXT NOT NULL,
+  view_path  TEXT NOT NULL,
+  thumb_path TEXT NOT NULL,
+  PRIMARY KEY (report_id, position)
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS receipt_counters (
   day  TEXT PRIMARY KEY,
   last INTEGER NOT NULL

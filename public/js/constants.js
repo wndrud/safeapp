@@ -15,4 +15,6 @@ export const ACCIDENT_TYPES = [
 export const STATUSES = ['접수 대기', '확인 중', '처리 완료', '반려'];
 
 export const MAX_DESCRIPTION = 500;
+export const MAX_PHOTOS = 5;
 export const MAX_PHOTO_MB = 25;
+export const MAX_TOTAL_MB = 80; // 사진을 모두 합친 용량

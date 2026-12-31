@@ -65,6 +65,7 @@
       </section>
       <section id="panel-stats" class="live" role="tabpanel" aria-labelledby="tab-stats" hidden></section>
     </div>
+    <p class="withdraw"><button class="link-btn" id="withdraw">관리자 탈퇴</button></p>
   </main>
   <dialog id="invite-dialog" aria-labelledby="invite-title">
     <h2 id="invite-title">관리자 추가</h2>
@@ -79,6 +80,19 @@
     <h3>등록된 관리자</h3>
     <ul class="admins" id="admins"></ul>
     <div class="dialog-actions"><button class="btn btn-primary" id="invite-close">확인</button></div>
+  </dialog>
+  <dialog id="withdraw-dialog" aria-labelledby="withdraw-title">
+    <h2 id="withdraw-title">관리자를 탈퇴할까요?</h2>
+    <p>내 계정이 바로 삭제되며 되돌릴 수 없습니다. 접수된 신고는 그대로 남습니다.</p>
+    <form id="withdraw-form">
+      <label class="label" for="withdraw-password">비밀번호 확인</label>
+      <input class="input" id="withdraw-password" type="password" autocomplete="current-password" maxlength="200" required>
+      <p class="error" id="withdraw-error" role="alert" hidden></p>
+      <div class="dialog-actions two">
+        <button type="button" class="btn" id="withdraw-no">취소</button>
+        <button class="btn btn-danger" id="withdraw-yes">탈퇴하기</button>
+      </div>
+    </form>
   </dialog>
   <dialog class="sheet" id="export" aria-labelledby="export-title"></dialog>
 </body>

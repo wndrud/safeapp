@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ACCIDENT_TYPES, MAX_DESCRIPTION, STATUSES } from '../public/js/constants.js';
+import { combineMeta } from '../public/js/photo-meta.js';
 import { transaction } from './db.js';
 import { UserError } from './errors.js';
 
@@ -31,7 +32,7 @@ export function findBySubmissionKey(db, key) {
 }
 
 // { receiptNo, duplicate } 를 돌려준다. 같은 키로 다시 들어온 요청은 새로 저장하지 않는다.
-export function insertReport(db, submission, photo, address, now = new Date()) {
+export function insertReport(db, submission, photos, address, now = new Date()) {
   return transaction(db, () => {
     const existing = findBySubmissionKey(db, submission.submissionKey);
     if (existing) return { receiptNo: existing, duplicate: true };
@@ -44,14 +45,18 @@ export function insertReport(db, submission, photo, address, now = new Date()) {
       ON CONFLICT (day) DO UPDATE SET last = last + 1 RETURNING last
     `).get(day);
     const receiptNo = `SR-${day}-${String(last).padStart(4, '0')}`;
-    const { meta } = photo;
+    const id = randomUUID();
+    const [first, ...rest] = photos;
+    const meta = combineMeta(photos.map((p) => p.meta));
     db.prepare(`
       INSERT INTO reports (id, receipt_no, submission_key, image_path, view_path, thumb_path, accident_type,
         description, taken_date, taken_time, latitude, longitude, address, received_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(randomUUID(), receiptNo, submission.submissionKey, photo.imagePath, photo.viewPath, photo.thumbPath,
+    `).run(id, receiptNo, submission.submissionKey, first.imagePath, first.viewPath, first.thumbPath,
       submission.accidentType, submission.description, meta.takenDate, meta.takenTime,
       meta.latitude, meta.longitude, address, receivedAt);
+    const addPhoto = db.prepare('INSERT INTO report_photos (report_id, position, image_path, view_path, thumb_path) VALUES (?, ?, ?, ?, ?)');
+    rest.forEach((p, i) => addPhoto.run(id, i + 1, p.imagePath, p.viewPath, p.thumbPath));
     return { receiptNo, duplicate: false };
   });
 }
@@ -115,6 +120,9 @@ function where(filters, skip) {
 
 /* ---------- 관리자 조회 ---------- */
 
+// 사진 수를 함께 읽는다
+const SELECT = 'SELECT *, 1 + (SELECT COUNT(*) FROM report_photos WHERE report_id = reports.id) AS photo_count FROM reports';
+
 function toReport(row) {
   const received = toKst(row.received_at);
   return {
@@ -130,13 +138,14 @@ function toReport(row) {
     receivedDate: received.date,
     receivedTime: received.time,
     status: row.status,
+    photoCount: row.photo_count,
   };
 }
 
 export function listReports(db, filters, { limit = null, offset = 0 } = {}) {
   const { sql, params } = where(filters);
   const { total } = db.prepare(`SELECT COUNT(*) AS total FROM reports ${sql}`).get(...params);
-  const rows = db.prepare(`SELECT * FROM reports ${sql} ORDER BY received_at DESC, receipt_no DESC LIMIT ? OFFSET ?`)
+  const rows = db.prepare(`${SELECT} ${sql} ORDER BY received_at DESC, receipt_no DESC LIMIT ? OFFSET ?`)
     .all(...params, limit ?? -1, offset);
   return { total, items: rows.map(toReport) };
 }
@@ -162,16 +171,17 @@ export function getStats(db, filters) {
 }
 
 function getRow(db, id) {
-  const row = db.prepare('SELECT * FROM reports WHERE id = ?').get(id);
+  const row = db.prepare(`${SELECT} WHERE id = ?`).get(id);
   if (!row) throw new UserError(404, '신고를 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.');
   return row;
 }
 
 export const getReport = (db, id) => toReport(getRow(db, id));
 
+// 사진 순서대로 [{ original, view, thumb }]
 export function getPhotoPaths(db, id) {
-  const row = getRow(db, id);
-  return { original: row.image_path, view: row.view_path, thumb: row.thumb_path };
+  const rows = [getRow(db, id), ...db.prepare('SELECT * FROM report_photos WHERE report_id = ? ORDER BY position').all(id)];
+  return rows.map((row) => ({ original: row.image_path, view: row.view_path, thumb: row.thumb_path }));
 }
 
 export function updateStatus(db, id, status) {
@@ -184,5 +194,5 @@ export function updateStatus(db, id, status) {
 export function deleteReport(db, id) {
   const paths = getPhotoPaths(db, id);
   db.prepare('DELETE FROM reports WHERE id = ?').run(id);
-  return Object.values(paths);
+  return paths.flatMap((p) => Object.values(p));
 }

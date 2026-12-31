@@ -8,8 +8,7 @@ import { openDb } from '../server/db.js';
 
 export const ADMIN = { username: 'tester', password: 'test-password-1' };
 
-export async function startServer(t, { withAdmin = true, ...options } = {}) {
-  const dataDir = mkdtempSync(path.join(tmpdir(), 'safety-test-'));
+export async function startServer(t, { withAdmin = true, dataDir = mkdtempSync(path.join(tmpdir(), 'safety-test-')), ...options } = {}) {
   const db = openDb(dataDir);
   if (withAdmin) await saveAdmin(db, ADMIN.username, ADMIN.password);
   const geocodeCalls = [];
@@ -23,7 +22,7 @@ export async function startServer(t, { withAdmin = true, ...options } = {}) {
     db.close();
     rmSync(dataDir, { recursive: true, force: true });
   });
-  return { base, db, geocodeCalls, uploads: () => readdirSync(path.join(dataDir, 'uploads')) };
+  return { base, db, dataDir, geocodeCalls, uploads: () => readdirSync(path.join(dataDir, 'uploads')) };
 }
 
 export async function photo({ date, gps, format = 'jpeg' } = {}) {
@@ -44,7 +43,7 @@ export function submission(file, fields = {}) {
     accidentType: '시설물 파손', description: '난간이 흔들립니다.', ...fields,
   };
   for (const [k, v] of Object.entries(all)) body.append(k, v);
-  if (file) body.append('photo', new Blob([file]), 'photo.jpg');
+  for (const one of [file ?? []].flat()) body.append('photo', new Blob([one]), 'photo.jpg');
   return body;
 }
 

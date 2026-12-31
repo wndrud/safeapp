@@ -30,14 +30,32 @@ function render(r) {
     }
   }
 
+  // 사진이 여러 장이면 아래 작은 사진을 눌러 큰 사진을 바꾼다
+  const mainImage = h('img', {});
+  const mainLink = h('a', { target: '_blank', rel: 'noopener' }, mainImage);
+  const original = h('a', {}, '원본 파일 저장');
+  const thumbs = r.photoCount < 2 ? [] : Array.from({ length: r.photoCount }, (_, i) => h('button', {
+    'aria-label': `${i + 1}번째 사진 보기`, onclick: () => showPhoto(i),
+  }, h('img', { src: `${url}/photo/thumb/${i}`, alt: '' })));
+  function showPhoto(index) {
+    const order = r.photoCount < 2 ? '' : ` ${index + 1}/${r.photoCount}`;
+    mainImage.src = `${url}/photo/view/${index}`;
+    mainImage.alt = `${r.accidentType} 현장 사진${order}`;
+    mainLink.href = mainImage.src;
+    mainLink.setAttribute('aria-label', `사진${order} 크게 보기`);
+    original.href = `${url}/photo/original/${index}`;
+    original.download = r.photoCount < 2 ? r.receiptNo : `${r.receiptNo}-${index + 1}`;
+    thumbs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
+  }
+  showPhoto(0);
+
   const hasGps = r.latitude !== null;
   $('report').replaceChildren(
     h('div', { class: 'card-top' }, h('span', { class: 'card-no' }, r.receiptNo), badge),
     h('h1', {}, r.accidentType),
-    h('div', { class: 'photo-frame' }, h('a', { href: `${url}/photo/view`, target: '_blank', rel: 'noopener', 'aria-label': '사진 크게 보기' },
-      h('img', { src: `${url}/photo/view`, alt: `${r.accidentType} 현장 사진` }))),
-    h('p', { class: 'hint photo-hint' }, '사진을 누르면 원본 크기로 볼 수 있습니다. ',
-      h('a', { href: `${url}/photo/original`, download: r.receiptNo }, '원본 파일 저장')),
+    h('div', { class: 'photo-frame' }, mainLink),
+    thumbs.length ? h('div', { class: 'thumbs', role: 'group', 'aria-label': `사진 ${r.photoCount}장` }, thumbs) : '',
+    h('p', { class: 'hint photo-hint' }, '사진을 누르면 원본 크기로 볼 수 있습니다. ', original),
     h('section', {}, h('h2', {}, '처리 상태 변경'), h('div', { class: 'states', role: 'group', 'aria-label': '처리 상태' }, states)),
     h('section', {}, h('h2', {}, '신고 내용'), h('dl', { class: 'facts' },
       fact('설명', r.description),

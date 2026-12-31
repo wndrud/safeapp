@@ -34,7 +34,7 @@
         <video id="guide-video" src="/media/guide.mp4" muted loop playsinline disablepictureinpicture preload="auto" tabindex="-1" aria-hidden="true"></video>
         <button type="button" class="mascot-sound" id="guide-sound" aria-pressed="false" aria-label="안내 음성 켜기">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 9.5v5h3.500L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="when-on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="when-off" d="m16 9.5 5 5m0-5-5 5"/>
+            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="when-on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="when-off" d="m16 9.5 5 5m0-5-5 5"/>
           </svg>
         </button>
       </div>
@@ -43,21 +43,23 @@
     <form id="form" novalidate>
       <section class="step" id="step-photo">
         <h2 class="step-title"><span>1</span>사진 첨부</h2>
-        <input id="photo" class="sr-only" type="file" accept="image/*" tabindex="-1" aria-label="사진 파일">
+        <input id="photo" class="sr-only" type="file" accept="image/*" multiple tabindex="-1" aria-label="사진 파일">
 
         <button type="button" class="photo-pick" id="pick">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 8.5A1.5 1.5 0 0 1 4.5 7H7l1.5-2.5h7L17 7h2.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/>
           </svg>
           사진 업로드
-          <small>눌러서 갤러리에서 사진을 선택하세요</small>
+          <small>눌러서 갤러리에서 사진을 선택하세요<br>(최대 5장 첨부 가능)</small>
         </button>
 
         <div id="photo-area" hidden>
-          <div class="photo-frame" id="preview"></div>
-          <div class="photo-actions">
-            <button type="button" class="btn" id="change">사진 변경</button>
-            <button type="button" class="btn btn-danger" id="remove">사진 삭제</button>
+          <p class="photo-count" id="photo-count" aria-live="polite"></p>
+          <div class="photo-grid" id="photos">
+            <button type="button" class="photo-add" id="add">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              사진 추가
+            </button>
           </div>
           <div class="photo-info" id="photo-info" aria-live="polite"></div>
         </div>

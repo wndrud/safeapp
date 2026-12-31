@@ -2,12 +2,13 @@ import path from 'node:path';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
-import { APP_NAME, MAX_PHOTO_MB } from '../public/js/constants.js';
+import { APP_NAME, MAX_PHOTO_MB, MAX_PHOTOS, MAX_TOTAL_MB } from '../public/js/constants.js';
+import { combineMeta } from '../public/js/photo-meta.js';
 import { createAuth, changeSignupCode, getSignupCode } from './auth.js';
 import { root } from './config.js';
 import { UserError } from './errors.js';
 import { buildWorkbook } from './export.js';
-import { previewPhoto, removePhoto, storePhoto } from './photo.js';
+import { previewPhoto, removePhoto, removePhotos, storePhotos } from './photo.js';
 import { listAdmins } from './profile.js';
 import * as reports from './reports.js';
 
@@ -41,14 +42,21 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
   const busy = '짧은 시간에 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
   const submitLimit = limiter(10, limits.submit ?? 30, busy);
   const helperLimit = limiter(10, limits.helper ?? 60, busy);
+  const previewLimit = limiter(10, limits.helper ?? 60 * MAX_PHOTOS, busy); // 사진 한 장마다 한 번씩 요청한다
   const loginLimit = limiter(15, limits.login ?? 10, '로그인 시도가 너무 많습니다. 15분 후 다시 시도해 주세요.', { skipSuccessfulRequests: true });
 
+  const withdrawLimit = limiter(15, limits.withdraw ?? 10, '비밀번호를 여러 번 잘못 입력했습니다. 15분 후 다시 시도해 주세요.', { skipSuccessfulRequests: true });
   const signupLimit = limiter(15, limits.signup ?? 10, '가입 시도가 너무 많습니다. 15분 후 다시 시도해 주세요.');
 
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: MAX_PHOTO_MB * 1024 * 1024, files: 1, fields: 10, fieldSize: 10_000 },
-  }).single('photo');
+    limits: { fileSize: MAX_PHOTO_MB * 1024 * 1024, files: MAX_PHOTOS, fields: 10, fieldSize: 10_000 },
+  });
+  // 메모리에 올리기 전에 전체 용량부터 확인한다
+  const checkTotal = (req, res, next) => {
+    const tooBig = Number(req.headers['content-length']) > (MAX_TOTAL_MB + 1) * 1024 * 1024;
+    next(tooBig ? new UserError(413, `사진을 모두 합쳐 ${MAX_TOTAL_MB}MB 이하여야 합니다.`) : undefined);
+  };
   const json = express.json({ limit: '10kb' });
 
   /* ---------- 화면 ---------- */
@@ -79,24 +87,24 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
     res.json({ address: await geocode(latitude, longitude) });
   });
 
-  app.post('/api/photo-preview', helperLimit, upload, async (req, res) => {
+  app.post('/api/photo-preview', previewLimit, upload.single('photo'), async (req, res) => {
     if (!req.file) throw new UserError(400, '사진을 첨부해 주세요.');
     res.type('jpg').send(await previewPhoto(req.file.buffer));
   });
 
-  app.post('/api/reports', submitLimit, upload, async (req, res) => {
+  app.post('/api/reports', submitLimit, checkTotal, upload.array('photo', MAX_PHOTOS), async (req, res) => {
     const submission = reports.parseSubmission(req.body);
     const existing = reports.findBySubmissionKey(db, submission.submissionKey);
     if (existing) return res.json({ receiptNo: existing });
-    if (!req.file) throw new UserError(400, '현장 사진을 첨부해 주세요.');
+    if (!req.files?.length) throw new UserError(400, '현장 사진을 첨부해 주세요.');
 
-    const photo = await storePhoto(dataDir, req.file.buffer);
-    const { imagePath, viewPath, thumbPath, meta } = photo;
-    const discard = () => removePhoto(dataDir, [imagePath, viewPath, thumbPath]);
+    const photos = await storePhotos(dataDir, req.files.map((f) => f.buffer));
+    const meta = combineMeta(photos.map((p) => p.meta));
+    const discard = () => removePhotos(dataDir, photos);
     try {
       // 발생 위치는 사진의 GPS로만 정한다
       const address = meta.latitude === null ? null : await geocode(meta.latitude, meta.longitude);
-      const { receiptNo, duplicate } = reports.insertReport(db, submission, photo, address);
+      const { receiptNo, duplicate } = reports.insertReport(db, submission, photos, address);
       if (duplicate) await discard();
       res.status(duplicate ? 200 : 201).json({ receiptNo });
     } catch (err) {
@@ -113,6 +121,7 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
 
   const admin = express.Router();
   admin.use(auth.requireAdmin);
+  admin.delete('/account', withdrawLimit, json, auth.withdraw);
   admin.post('/signup-code', (req, res) => res.json({ code: changeSignupCode(db) }));
   admin.get('/signup-code', (req, res) => res.json({ code: getSignupCode(db), admins: listAdmins(db) }));
   admin.get('/stats', (req, res) => res.json(reports.getStats(db, reports.parseFilters(req.query))));
@@ -126,10 +135,12 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
     await removePhoto(dataDir, reports.deleteReport(db, req.params.id));
     res.json({ ok: true });
   });
-  admin.get('/reports/:id/photo/:size', (req, res) => {
+  admin.get('/reports/:id/photo/:size{/:index}', (req, res) => {
     const paths = reports.getPhotoPaths(db, req.params.id);
-    if (!Object.hasOwn(paths, req.params.size)) throw new UserError(404, '사진을 찾을 수 없습니다.');
-    res.sendFile(paths[req.params.size], { root: dataDir, cacheControl: false });
+    const { size, index = '0' } = req.params;
+    const photo = /^\d$/.test(index) ? paths[index] : undefined;
+    if (!photo || !Object.hasOwn(photo, size)) throw new UserError(404, '사진을 찾을 수 없습니다.');
+    res.sendFile(photo[size], { root: dataDir, cacheControl: false });
   });
   admin.get('/export.xlsx', async (req, res) => {
     const { total, items } = reports.listReports(db, reports.parseFilters(req.query));
@@ -149,6 +160,9 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
     if (err instanceof UserError) return res.status(err.status).json({ error: err.message });
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).json({ error: `사진 용량은 ${MAX_PHOTO_MB}MB 이하여야 합니다.` });
+    }
+    if (err.code === 'LIMIT_FILE_COUNT') {
+      return res.status(400).json({ error: `사진은 최대 ${MAX_PHOTOS}장까지 첨부할 수 있습니다.` });
     }
     if (err instanceof multer.MulterError || (err.status >= 400 && err.status < 500)) {
       return res.status(err.status ?? 400).json({ error: '잘못된 요청입니다.' });

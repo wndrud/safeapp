@@ -68,6 +68,23 @@ export async function storePhoto(dataDir, buf) {
   return { ...paths, meta };
 }
 
+// 여러 장을 차례로 저장한다. 한 장이라도 실패하면 앞서 저장한 사진도 지운다.
+export async function storePhotos(dataDir, buffers) {
+  const photos = [];
+  for (const [i, buf] of buffers.entries()) {
+    try {
+      photos.push(await storePhoto(dataDir, buf));
+    } catch (err) {
+      await removePhotos(dataDir, photos);
+      if (err instanceof UserError && buffers.length > 1) throw new UserError(err.status, `${i + 1}번째 사진: ${err.message}`);
+      throw err;
+    }
+  }
+  return photos;
+}
+
+export const removePhotos = (dataDir, photos) => removePhoto(dataDir, photos.flatMap((p) => [p.imagePath, p.viewPath, p.thumbPath]));
+
 export async function removePhoto(dataDir, paths) {
   await Promise.all(paths.map((p) => rm(path.join(dataDir, p), { force: true })));
 }

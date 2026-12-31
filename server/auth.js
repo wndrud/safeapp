@@ -80,6 +80,9 @@ async function signUp(db, username, password, code, body) {
     if (db.prepare('SELECT 1 FROM admins WHERE username = ?').get(username)) {
       throw new UserError(409, '이미 사용 중인 아이디입니다.');
     }
+    if (db.prepare('SELECT 1 FROM admins WHERE employee_no = ?').get(profile.employeeNo)) {
+      throw new UserError(409, '이미 가입된 관리자입니다. 관리자 로그인에서 로그인해 주세요.');
+    }
     const id = insertAdmin(db, username, hash);
     db.prepare('UPDATE admins SET division = ?, office = ?, department = ?, rank = ?, employee_no = ?, name = ? WHERE id = ?')
       .run(profile.division, profile.office, profile.department, profile.rank, profile.employeeNo, profile.name, id);
@@ -145,11 +148,29 @@ export function createAuth(db) {
     res.json({ ok: true });
   }
 
+  // 본인 계정만, 비밀번호를 다시 확인한 뒤 지운다. 접수된 신고는 그대로 남는다.
+  async function withdraw(req, res) {
+    const { id } = currentAdmin(req);
+    const { password_hash: hash } = db.prepare('SELECT password_hash FROM admins WHERE id = ?').get(id);
+    if (!await verifyPassword(String(req.body?.password ?? '').slice(0, 200), hash)) {
+      throw new UserError(403, '비밀번호가 올바르지 않습니다.');
+    }
+    transaction(db, () => {
+      // 관리자가 한 명도 없으면 아무나 코드 없이 첫 관리자로 가입할 수 있게 되므로 막는다
+      if (db.prepare('SELECT COUNT(*) AS n FROM admins').get().n <= 1) {
+        throw new UserError(409, '마지막 관리자는 탈퇴할 수 없습니다. 다른 관리자가 가입한 뒤 다시 시도해 주세요.');
+      }
+      db.prepare('DELETE FROM admins WHERE id = ?').run(id); // 로그인 정보도 함께 지워진다
+    });
+    res.clearCookie(COOKIE, cookieOptions(req));
+    res.json({ ok: true });
+  }
+
   function requireAdmin(req, res, next) {
     if (!currentAdmin(req)) throw new UserError(401, '로그인이 필요합니다. 다시 로그인해 주세요.');
     res.set('Cache-Control', 'private, no-store');
     next();
   }
 
-  return { currentAdmin, needsCode: () => hasAdmin(db), signup, login, logout, requireAdmin };
+  return { currentAdmin, needsCode: () => hasAdmin(db), signup, login, logout, withdraw, requireAdmin };
 }

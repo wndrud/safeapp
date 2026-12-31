@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -15,7 +15,7 @@ const profile = {
   division: '대구본부', office: '전력관리처', department: '변전운영부', rank: '3직급 (차장급)', employeeNo: '12345678', name: '홍길동',
 };
 const first = { ...profile, username: 'first', password: 'first-password' };
-const second = { ...profile, username: 'second', password: 'second-password' };
+const second = { ...profile, employeeNo: '87654321', username: 'second', password: 'second-password' };
 
 test('첫 관리자는 바로 가입되고 로그인된다', async (t) => {
   const { base } = await startServer(t, { withAdmin: false });
@@ -106,6 +106,7 @@ test('소속 항목이 없던 기존 DB도 계정을 유지한 채 열린다', (
   const db = openDb(dir);
   assert.deepEqual({ ...db.prepare('SELECT username, name FROM admins').get() }, { username: 'old', name: null });
   db.close();
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test('코드를 바꾸면 이전 코드는 막히고 기존 관리자는 그대로 로그인된다', async (t) => {
@@ -149,4 +150,53 @@ test('가입을 처리하는 도중에 코드가 바뀌어도 이전 코드는 �
   changeSignupCode(db);
   assert.equal((await pending).status, 403);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM admins').get().n, 1);
+});
+
+test('같은 사번으로는 다시 가입할 수 없다', async (t) => {
+  const { base, db } = await startServer(t);
+  const code = getSignupCode(db);
+  assert.equal((await signup(base, { ...first, code })).status, 201);
+  const again = await signup(base, { ...second, employeeNo: first.employeeNo, code });
+  assert.equal(again.status, 409);
+  assert.match((await again.json()).error, /^이미 가입된 관리자입니다/);
+  const both = await Promise.all(['a-user', 'b-user'].map((username) => signup(base, { ...second, username, code })));
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
+});
+
+const withdraw = (admin, password) => admin.get('/api/admin/account', {
+  method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }),
+});
+
+test('탈퇴하면 본인 계정만 지워지고 모든 기기에서 로그아웃된다', async (t) => {
+  const { base, db } = await startServer(t);
+  const code = getSignupCode(db);
+  await signup(base, { ...first, code });
+  const phone = await login(base, first);
+  const laptop = await login(base, first);
+  assert.equal((await fetch(`${base}/api/admin/account`, { method: 'DELETE' })).status, 401);
+  assert.equal((await withdraw(phone, 'wrong-password')).status, 403);
+  assert.equal((await phone.get('/api/admin/reports')).status, 200);
+
+  assert.equal((await withdraw(phone, first.password)).status, 200);
+  for (const device of [phone, laptop]) assert.equal((await device.get('/api/admin/reports')).status, 401);
+  assert.equal((await login(base, first)).res.status, 401);
+  assert.equal((await login(base)).res.status, 200);
+  assert.equal((await signup(base, { ...first, code })).status, 201); // 탈퇴한 사번은 다시 가입할 수 있다
+});
+
+test('마지막 관리자는 탈퇴할 수 없다', async (t) => {
+  const { base, db } = await startServer(t);
+  await signup(base, { ...first, code: getSignupCode(db) });
+  const [a, b] = [await login(base), await login(base, first)];
+  const statuses = (await Promise.all([withdraw(a, ADMIN.password), withdraw(b, first.password)])).map((r) => r.status).sort();
+  assert.deepEqual(statuses, [200, 409]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM admins').get().n, 1);
+});
+
+test('탈퇴 비밀번호를 계속 틀리면 제한한다', async (t) => {
+  const { base } = await startServer(t, { limits: { withdraw: 2 } });
+  const admin = await login(base);
+  const statuses = [];
+  for (let i = 0; i < 3; i += 1) statuses.push((await withdraw(admin, 'wrong-password')).status);
+  assert.deepEqual(statuses, [403, 403, 429]);
 });

@@ -7,10 +7,10 @@ import { ADMIN, login, photo, SEOUL, startServer, submit } from './helpers.js';
 const seed = (db, at, fields = {}, meta = {}) => insertReport(db, {
   submissionKey: `seed-${Math.random().toString(36).slice(2).padEnd(12, '0')}`,
   accidentType: '시설물 파손', description: '설명', ...fields,
-}, {
+}, [{
   imagePath: 'uploads/x.jpg', viewPath: 'uploads/x.jpg', thumbPath: 'uploads/x.thumb.jpg',
   meta: { takenDate: null, takenTime: null, latitude: null, longitude: null, ...meta },
-}, null, new Date(at));
+}], null, new Date(at));
 
 test('로그인하지 않으면 관리자 기능을 모두 막는다', async (t) => {
   const { base, db } = await startServer(t);
@@ -84,6 +84,28 @@ test('통계와 조회 조건은 한국 시간으로 계산한다', async (t) =>
   for (const q of ['from=2026-02-30', 'from=2026-05-03&to=2026-05-01', 'hour=24', 'type=x', 'status=x']) {
     assert.equal((await get(`/api/admin/reports?${q}`)).status, 400, q);
   }
+});
+
+test('사진 여러 장을 순서대로 보여주고 신고를 지우면 모두 지운다', async (t) => {
+  const { base, db, uploads } = await startServer(t);
+  const files = await Promise.all(['jpeg', 'png', 'webp'].map((format) => photo({ format })));
+  await submit(base, files);
+  await submit(base, files[0]);
+  const { json, get } = await login(base);
+  const { items } = await json('/api/admin/reports');
+  assert.deepEqual(items.map((r) => r.photoCount), [1, 3]);
+  const url = `/api/admin/reports/${items[1].id}`;
+  assert.equal((await json(url)).photoCount, 3);
+  for (const [i, file] of files.entries()) {
+    assert.deepEqual(Buffer.from(await (await get(`${url}/photo/original/${i}`)).arrayBuffer()), file);
+    assert.equal((await get(`${url}/photo/thumb/${i}`)).status, 200);
+  }
+  for (const bad of ['view/3', 'view/-1', 'view/length', 'constructor/0']) assert.equal((await get(`${url}/photo/${bad}`)).status, 404, bad);
+  assert.equal((await fetch(`${base}${url}/photo/view/1`)).status, 401);
+
+  assert.equal((await get(url, { method: 'DELETE' })).status, 200);
+  assert.equal(uploads().length, 2); // 다른 신고의 사진은 남는다
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM report_photos').get().n, 0);
 });
 
 test('상태 변경, 사진 조회, 삭제', async (t) => {

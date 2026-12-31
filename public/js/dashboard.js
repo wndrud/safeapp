@@ -1,6 +1,6 @@
 import { columnChart, rowChart } from './charts.js';
 import { ACCIDENT_TYPES, STATUSES } from './constants.js';
-import { $, api, apiJson, h, showError, toast } from './dom.js';
+import { $, api, apiJson, h, sendJson, showError, toast } from './dom.js';
 import { setupExport } from './export-sheet.js';
 import { buildTrend, PERIODS, today } from './period.js';
 
@@ -162,7 +162,9 @@ function renderStats(stats) {
 function card(r) {
   const row = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
   return h('a', { class: 'card', href: `/admin/reports/${r.id}` },
-    h('img', { src: `/api/admin/reports/${r.id}/photo/thumb`, alt: '', loading: 'lazy', width: 88, height: 88 }),
+    h('div', { class: 'card-photo' },
+      h('img', { src: `/api/admin/reports/${r.id}/photo/thumb`, alt: '', loading: 'lazy', width: 88, height: 88 }),
+      r.photoCount > 1 && h('span', {}, `사진 ${r.photoCount}장`)),
     h('div', {},
       h('div', { class: 'card-top' }, h('span', { class: 'card-no' }, r.receiptNo), h('span', { class: 'badge', 'data-status': r.status }, r.status)),
       h('h3', {}, r.accidentType),
@@ -235,6 +237,27 @@ $('logout').addEventListener('click', async () => {
     location.replace('/admin/login');
   } catch (err) {
     toast(err.message, true);
+  }
+});
+
+$('withdraw').addEventListener('click', () => {
+  $('withdraw-form').reset();
+  showError($('withdraw-error'));
+  $('withdraw-dialog').showModal();
+  $('withdraw-password').focus();
+});
+$('withdraw-no').addEventListener('click', () => $('withdraw-dialog').close());
+$('withdraw-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  showError($('withdraw-error'));
+  $('withdraw-yes').disabled = true;
+  try {
+    await api('/api/admin/account', sendJson('DELETE', { password: $('withdraw-password').value }));
+    sessionStorage.removeItem('dashboard');
+    location.replace('/');
+  } catch (err) {
+    showError($('withdraw-error'), err.message);
+    $('withdraw-yes').disabled = false;
   }
 });
 

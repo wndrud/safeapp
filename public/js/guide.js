@@ -30,18 +30,34 @@ function showSound() {
   button.setAttribute('aria-label', video.muted ? '안내 음성 켜기' : '안내 음성 끄기');
 }
 
-button.addEventListener('click', async () => {
-  video.muted = !video.muted;
-  if (!video.muted) video.currentTime = 0; // 켜면 말을 처음부터 들려준다
+function mute() {
+  video.muted = true;
+  showSound();
+}
+
+// 처음부터 한 번 말한다. 브라우저가 소리를 막으면 소리 없이 움직이기만 하고 false를 돌려준다
+async function speak() {
+  video.muted = false;
+  video.currentTime = 0;
   showSound();
   try {
     await video.play();
   } catch (err) {
-    if (err.name === 'AbortError') return;
-    video.muted = true;
-    showSound();
+    if (err.name === 'AbortError') return true; // 재생 도중 다른 화면으로 넘어간 경우
+    mute();
+    video.play().catch(() => {});
+    return false;
   }
+  return true;
+}
+
+// 말은 4초 안에 끝난다. 한 번 말하고 나면 묵음으로 돌아가고 움직임만 반복한다
+const SPEECH_END = 4.1;
+video.addEventListener('timeupdate', () => {
+  if (!video.muted && video.currentTime >= SPEECH_END) mute();
 });
+
+button.addEventListener('click', () => (video.muted ? speak() : mute()));
 
 // 다른 앱이나 탭으로 가 있는 동안에는 소리가 나지 않게 멈춘다
 let resume = false;
@@ -52,7 +68,35 @@ document.addEventListener('visibilitychange', () => {
   } else if (resume) video.play().catch(() => {});
 });
 
-// 브라우저는 소리 없는 영상만 자동 재생을 허락한다. 막히면 그림이 그대로 보인다.
-video.muted = true;
-showSound();
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
+// 앱을 켤 때 한 번만 자동으로 말한다. 관리자 화면 등에 다녀왔을 때는 다시 말하지 않는다.
+const SPOKEN = 'guide-spoken';
+const reloaded = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+
+// 첫 화면에서 앱 이름을 누르면 새로고침한 것과 같으므로 다시 말한다
+document.querySelector('.brand').addEventListener('click', () => sessionStorage.removeItem(SPOKEN));
+
+async function greet() {
+  const spoken = await speak();
+  if (spoken) sessionStorage.setItem(SPOKEN, '1');
+  return spoken;
+}
+
+// 휴대폰 브라우저는 대개 화면을 한 번 누르기 전까지 소리를 막는다. 그때는 처음 누르는 순간 말한다.
+function greetOnFirstTouch() {
+  const events = ['pointerup', 'keydown'];
+  const stop = () => events.forEach((name) => document.removeEventListener(name, onTouch, true));
+  async function onTouch(event) {
+    stop();
+    // 소리 버튼은 스스로 켜고 끄며, 링크는 곧 다른 화면으로 넘어간다
+    if (event.target.closest?.('#guide-sound')) return sessionStorage.setItem(SPOKEN, '1');
+    if (event.target.closest?.('a')) return;
+    if (!await greet()) greetOnFirstTouch();
+  }
+  events.forEach((name) => document.addEventListener(name, onTouch, true));
+}
+
+mute();
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (sessionStorage.getItem(SPOKEN) && !reloaded) video.play().catch(() => {});
+  else if (!await greet()) greetOnFirstTouch();
+}

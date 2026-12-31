@@ -1,5 +1,6 @@
 import { networkInterfaces } from 'node:os';
 import { createApp } from './app.js';
+import { startBackups } from './backup.js';
 import { config } from './config.js';
 import { openDb } from './db.js';
 import { createGeocoder } from './geocode.js';
@@ -7,6 +8,7 @@ import { createGeocoder } from './geocode.js';
 const db = openDb(config.dataDir);
 const app = createApp({ db, dataDir: config.dataDir, geocode: createGeocoder(config), trustProxy: config.trustProxy });
 
+let stopBackups = async () => {};
 const server = app.listen(config.port, (err) => {
   if (err) {
     console.error(err.code === 'EADDRINUSE'
@@ -24,11 +26,12 @@ const server = app.listen(config.port, (err) => {
   if (!db.prepare('SELECT 1 FROM admins').get()) {
     console.log('\n아직 관리자가 없습니다. 관리자 로그인 > 관리자 회원가입에서 첫 계정을 만들어 주세요.');
   }
+  stopBackups = startBackups({ db, dataDir: config.dataDir, backupDir: config.backupDir });
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
-    server.close(() => { db.close(); process.exit(0); });
+    server.close(async () => { await stopBackups(); db.close(); process.exit(0); });
     server.closeAllConnections();
   });
 }
