@@ -13,7 +13,7 @@ export async function startServer(t, { withAdmin = true, dataDir = mkdtempSync(p
   if (withAdmin) await saveAdmin(db, ADMIN.username, ADMIN.password);
   const geocodeCalls = [];
   const geocode = async (...args) => { geocodeCalls.push(args); return '서울특별시 중구 세종대로 110'; };
-  const app = createApp({ db, dataDir, geocode, limits: { submit: 1000, helper: 1000, login: 1000, signup: 1000 }, ...options });
+  const app = createApp({ db, dataDir, geocode, limits: { login: 1000 }, ...options });
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
   t.after(async () => {

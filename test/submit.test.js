@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { photo, SEOUL, startServer, submission, submit } from './helpers.js';
+import { photo, SEOUL, startServer, submit } from './helpers.js';
 
 const only = (db) => db.prepare('SELECT * FROM reports').get();
 
@@ -68,13 +68,13 @@ test('주소 변환이 실패해도 접수된다', async (t) => {
   assert.ok(only(db).latitude);
 });
 
-test('짧은 시간에 너무 많이 접수하면 제한한다', async (t) => {
-  const { base } = await startServer(t, { limits: { submit: 2 } });
-  const statuses = [];
-  for (let i = 0; i < 3; i += 1) {
-    statuses.push((await fetch(`${base}/api/reports`, { method: 'POST', body: submission(null) })).status);
-  }
-  assert.deepEqual(statuses, [400, 400, 429]);
+test('같은 주소에서 많이 신고해도 막히지 않는다', async (t) => {
+  const { base, db } = await startServer(t);
+  const file = await photo();
+  const results = await Promise.all(Array.from({ length: 80 }, () => submit(base, file)));
+  assert.deepEqual([...new Set(results.map((r) => r.status))], [201]);
+  assert.equal(new Set(results.map((r) => r.body.receiptNo)).size, 80);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 80);
 });
 
 test('여러 장이면 촬영 일시와 위치가 있는 사진의 정보를 쓴다', async (t) => {

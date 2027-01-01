@@ -25,8 +25,13 @@ const COLUMNS = [
   { header: '신고 접수 날짜', width: 16, format: DATE, value: (r) => toDate(r.receivedDate) },
   { header: '신고 접수 시간', width: 16, format: TIME, value: (r) => toTime(r.receivedTime) },
   { header: '처리 상태', width: 13, value: (r) => r.status },
+  { header: '조치 내용', width: 50, value: (r) => r.action?.content ?? NONE },
+  { header: '조치 날짜', width: 16, format: DATE, value: (r) => toDate(r.action?.date) },
+  { header: '조치 시간', width: 16, format: TIME, value: (r) => toTime(r.action?.time) },
+  { header: '처리한 관리자', width: 16, value: (r) => r.action?.by ?? NONE },
+  { header: '조치 후 사진 수', width: 16, value: (r) => r.action?.photoCount ?? 0 },
 ];
-const WRAPPED = ['신고 내용', '사고 발생 위치'];
+const WRAPPED = ['신고 내용', '사고 발생 위치', '조치 내용'];
 
 export async function buildWorkbook(reports) {
   const book = new ExcelJS.Workbook();

@@ -2,21 +2,25 @@
 // 실패하면 null을 돌려주고, 신고 접수는 주소 없이도 계속된다.
 const TIMEOUT_MS = 5000;
 const CACHE_LIMIT = 500;
+const QUEUE_LIMIT = 10; // 이보다 밀리면 신고가 오래 기다리지 않게 주소 없이 좌표로 접수한다
 
 export function createGeocoder({ kakaoKey }) {
   const cache = new Map();
   let queue = Promise.resolve();
   let lastCall = 0;
+  let waiting = 0;
 
   // Nominatim 이용 정책: 초당 1회 이하
   function throttled(fn) {
+    if (waiting >= QUEUE_LIMIT) throw new Error('주소 요청이 밀려 있습니다.');
+    waiting += 1;
     const run = queue.then(async () => {
       const wait = lastCall + 1100 - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       lastCall = Date.now();
       return fn();
     });
-    queue = run.catch(() => {});
+    queue = run.catch(() => {}).finally(() => { waiting -= 1; });
     return run;
   }
 

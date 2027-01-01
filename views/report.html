@@ -28,6 +28,27 @@
     </a>
     <div id="report"></div>
   </main>
+  <dialog id="action-dialog" aria-labelledby="action-title">
+    <h2 id="action-title">어떻게 처리했나요?</h2>
+    <form id="action-form">
+      <label class="label" for="action-text">조치 내용</label>
+      <textarea class="input" id="action-text" rows="4" maxlength="500" placeholder="예) 흔들리던 난간을 새로 설치했습니다."></textarea>
+      <p class="counter" id="action-counter"></p>
+      <p class="label">조치 후 사진 <span class="label-note">선택 · 최대 5장</span></p>
+      <input class="sr-only" id="action-file" type="file" accept="image/*" multiple tabindex="-1" aria-label="조치 후 사진 파일">
+      <div class="photo-grid" id="action-photos">
+        <button type="button" class="photo-add" id="action-add">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          사진 추가
+        </button>
+      </div>
+      <p class="error" id="action-error" role="alert" hidden></p>
+      <div class="dialog-actions two">
+        <button type="button" class="btn" id="action-cancel">취소</button>
+        <button class="btn btn-primary" id="action-save"></button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="confirm" aria-labelledby="confirm-title">
     <h2 id="confirm-title">이 신고를 삭제할까요?</h2>
     <p>신고 내용과 사진이 모두 삭제되며 되돌릴 수 없습니다.</p>

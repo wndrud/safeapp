@@ -44,7 +44,7 @@ function referencedPhotos(snapshot) {
   try {
     if (copy.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw new Error('백업한 DB가 손상되었습니다.');
     const columns = 'image_path, view_path, thumb_path';
-    const rows = copy.prepare(`SELECT ${columns} FROM reports UNION ALL SELECT ${columns} FROM report_photos`).all();
+    const rows = copy.prepare(`SELECT ${columns} FROM reports UNION ALL SELECT ${columns} FROM report_photos UNION ALL SELECT ${columns} FROM action_photos`).all();
     return new Set(rows.flatMap((row) => Object.values(row)));
   } finally {
     copy.close();

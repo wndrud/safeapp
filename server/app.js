@@ -39,14 +39,9 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
   const limiter = (minutes, limit, message, extra) => rateLimit({
     windowMs: minutes * 60_000, limit, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: message }, ...extra,
   });
-  const busy = '짧은 시간에 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
-  const submitLimit = limiter(10, limits.submit ?? 30, busy);
-  const helperLimit = limiter(10, limits.helper ?? 60, busy);
-  const previewLimit = limiter(10, limits.helper ?? 60 * MAX_PHOTOS, busy); // 사진 한 장마다 한 번씩 요청한다
+  // 비밀번호를 계속 틀리는 것만 막는다. 회사 와이파이는 모두 같은 주소로 보이므로 가입과 신고는 횟수를 제한하지 않는다.
   const loginLimit = limiter(15, limits.login ?? 10, '로그인 시도가 너무 많습니다. 15분 후 다시 시도해 주세요.', { skipSuccessfulRequests: true });
-
   const withdrawLimit = limiter(15, limits.withdraw ?? 10, '비밀번호를 여러 번 잘못 입력했습니다. 15분 후 다시 시도해 주세요.', { skipSuccessfulRequests: true });
-  const signupLimit = limiter(15, limits.signup ?? 10, '가입 시도가 너무 많습니다. 15분 후 다시 시도해 주세요.');
 
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -80,19 +75,19 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
     res.set('Cache-Control', 'private, no-store').json({ name: admin && (admin.name || admin.username) });
   });
 
-  app.post('/api/geocode', helperLimit, json, async (req, res) => {
+  app.post('/api/geocode', json, async (req, res) => {
     const { latitude, longitude } = req.body ?? {};
     const valid = Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
     if (!valid) throw new UserError(400, 'GPS 좌표가 올바르지 않습니다.');
     res.json({ address: await geocode(latitude, longitude) });
   });
 
-  app.post('/api/photo-preview', previewLimit, upload.single('photo'), async (req, res) => {
+  app.post('/api/photo-preview', upload.single('photo'), async (req, res) => {
     if (!req.file) throw new UserError(400, '사진을 첨부해 주세요.');
     res.type('jpg').send(await previewPhoto(req.file.buffer));
   });
 
-  app.post('/api/reports', submitLimit, checkTotal, upload.array('photo', MAX_PHOTOS), async (req, res) => {
+  app.post('/api/reports', checkTotal, upload.array('photo', MAX_PHOTOS), async (req, res) => {
     const submission = reports.parseSubmission(req.body);
     const existing = reports.findBySubmissionKey(db, submission.submissionKey);
     if (existing) return res.json({ receiptNo: existing });
@@ -117,7 +112,7 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
   app.post('/api/admin/login', loginLimit, json, auth.login);
   app.post('/api/admin/logout', auth.logout);
   app.get('/api/admin/signup', (req, res) => res.set('Cache-Control', 'no-store').json({ needsCode: auth.needsCode() }));
-  app.post('/api/admin/signup', signupLimit, json, auth.signup);
+  app.post('/api/admin/signup', json, auth.signup);
 
   const admin = express.Router();
   admin.use(auth.requireAdmin);
@@ -131,6 +126,27 @@ export function createApp({ db, dataDir, geocode, trustProxy = 'loopback', limit
   });
   admin.get('/reports/:id', (req, res) => res.json(reports.getReport(db, req.params.id)));
   admin.patch('/reports/:id', json, (req, res) => res.json(reports.updateStatus(db, req.params.id, req.body?.status)));
+  admin.put('/reports/:id/action', checkTotal, upload.array('photo', MAX_PHOTOS), async (req, res) => {
+    const { id } = req.params;
+    const action = reports.parseAction(req.body);
+    reports.getReport(db, id); // 없는 신고면 사진을 저장하기 전에 멈춘다
+    const { name, username } = auth.currentAdmin(req);
+    const photos = await storePhotos(dataDir, (req.files ?? []).map((f) => f.buffer));
+    let removed;
+    try {
+      removed = reports.saveAction(db, id, action, photos, name || username);
+    } catch (err) {
+      await removePhotos(dataDir, photos);
+      throw err;
+    }
+    await removePhoto(dataDir, removed);
+    res.json(reports.getReport(db, id));
+  });
+  admin.get('/reports/:id/action-photos/:photoId/:size', (req, res) => {
+    const paths = reports.getActionPhotoPaths(db, req.params.id, req.params.photoId);
+    if (!paths || !Object.hasOwn(paths, req.params.size)) throw new UserError(404, '사진을 찾을 수 없습니다.');
+    res.sendFile(paths[req.params.size], { root: dataDir, cacheControl: false });
+  });
   admin.delete('/reports/:id', async (req, res) => {
     await removePhoto(dataDir, reports.deleteReport(db, req.params.id));
     res.json({ ok: true });

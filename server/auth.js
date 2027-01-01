@@ -80,9 +80,6 @@ async function signUp(db, username, password, code, body) {
     if (db.prepare('SELECT 1 FROM admins WHERE username = ?').get(username)) {
       throw new UserError(409, '이미 사용 중인 아이디입니다.');
     }
-    if (db.prepare('SELECT 1 FROM admins WHERE employee_no = ?').get(profile.employeeNo)) {
-      throw new UserError(409, '이미 가입된 관리자입니다. 관리자 로그인에서 로그인해 주세요.');
-    }
     const id = insertAdmin(db, username, hash);
     db.prepare('UPDATE admins SET division = ?, office = ?, department = ?, rank = ?, employee_no = ?, name = ? WHERE id = ?')
       .run(profile.division, profile.office, profile.department, profile.rank, profile.employeeNo, profile.name, id);

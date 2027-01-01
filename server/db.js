@@ -22,7 +22,10 @@ CREATE TABLE IF NOT EXISTS reports (
   longitude      REAL,
   address        TEXT,
   received_at    TEXT NOT NULL,                 -- 신고 접수 일시 (UTC, 서버 시각)
-  status         TEXT NOT NULL DEFAULT '${STATUSES[0]}' CHECK (status IN (${statusList}))
+  status         TEXT NOT NULL DEFAULT '${STATUSES[0]}' CHECK (status IN (${statusList})),
+  action_text    TEXT,                          -- 조치 내용
+  action_at      TEXT,                          -- 처리 완료한 일시 (UTC)
+  action_by      TEXT                           -- 처리한 관리자 이름
 ) STRICT;
 CREATE INDEX IF NOT EXISTS reports_received ON reports (received_at DESC);
 
@@ -35,6 +38,16 @@ CREATE TABLE IF NOT EXISTS report_photos (
   thumb_path TEXT NOT NULL,
   PRIMARY KEY (report_id, position)
 ) STRICT;
+
+-- 조치 후 사진
+CREATE TABLE IF NOT EXISTS action_photos (
+  id         INTEGER PRIMARY KEY,
+  report_id  TEXT NOT NULL REFERENCES reports (id) ON DELETE CASCADE,
+  image_path TEXT NOT NULL,
+  view_path  TEXT NOT NULL,
+  thumb_path TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS action_photos_report ON action_photos (report_id);
 
 CREATE TABLE IF NOT EXISTS receipt_counters (
   day  TEXT PRIMARY KEY,
@@ -80,13 +93,18 @@ export function openDb(dataDir) {
   const db = new DatabaseSync(path.join(dataDir, 'safety.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
-  // 소속 항목이 없던 시절에 만든 DB를 그대로 쓸 수 있게 한다
-  const columns = db.prepare('PRAGMA table_info(admins)').all().map((c) => c.name);
-  for (const name of ['division', 'office', 'department', 'rank', 'employee_no', 'name']) {
-    if (!columns.includes(name)) db.exec(`ALTER TABLE admins ADD COLUMN ${name} TEXT`);
-  }
+  // 나중에 늘어난 항목이 없는 예전 DB도 그대로 쓸 수 있게 한다
+  addColumns(db, 'admins', ['division', 'office', 'department', 'rank', 'employee_no', 'name']);
+  addColumns(db, 'reports', ['action_text', 'action_at', 'action_by']);
   db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('signup_code', ?)").run(newSignupCode());
   return db;
+}
+
+function addColumns(db, table, names) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  for (const name of names) {
+    if (!columns.includes(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} TEXT`);
+  }
 }
 
 export function transaction(db, fn) {

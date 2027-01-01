@@ -17,8 +17,14 @@ test('백업 폴더로 되돌리면 신고, 사진, 관리자 계정이 그대�
   const files = [await photo(), await photo({ format: 'png' })];
   const { base, db, dataDir } = await startServer(t);
   const { body } = await submit(base, files);
+  const before = await login(base);
+  const reportId = (await before.json('/api/admin/reports')).items[0].id;
+  const action = new FormData();
+  action.append('content', '조치했습니다');
+  action.append('photo', new Blob([files[0]]), 'after.jpg');
+  assert.equal((await before.get(`/api/admin/reports/${reportId}/action`, { method: 'PUT', body: action })).status, 200);
   const { target, photos, missing } = await createBackup({ db, dataDir, backupDir });
-  assert.deepEqual([photos, missing], [4, 0]);
+  assert.deepEqual([photos, missing], [6, 0]);
 
   // 백업한 뒤 원본에서 신고를 지워도 백업에는 남아 있어야 한다
   const admin = await login(base);
@@ -32,6 +38,9 @@ test('백업 폴더로 되돌리면 신고, 사진, 관리자 계정이 그대�
   assert.equal(again.res.status, 200);
   const { items } = await again.json('/api/admin/reports');
   assert.deepEqual(items.map((r) => [r.receiptNo, r.photoCount]), [[body.receiptNo, 2]]);
+  const { action: kept } = await again.json(`/api/admin/reports/${id}`);
+  assert.equal(kept.content, '조치했습니다');
+  assert.equal((await again.get(`/api/admin/reports/${id}/action-photos/${kept.photos[0]}/view`)).status, 200);
   for (const [i, file] of files.entries()) {
     const res = await again.get(`/api/admin/reports/${id}/photo/original/${i}`);
     assert.deepEqual(Buffer.from(await res.arrayBuffer()), file);

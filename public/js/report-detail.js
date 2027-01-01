@@ -1,3 +1,4 @@
+import { openActionDialog } from './action-dialog.js';
 import { STATUSES } from './constants.js';
 import { $, api, apiJson, h, sendJson, toast } from './dom.js';
 
@@ -14,7 +15,13 @@ function render(r) {
     class: 'chip', 'aria-pressed': String(status === r.status), onclick: () => changeStatus(status),
   }, status));
 
+  const editAction = () => openActionDialog(r, url, (report) => {
+    render(report);
+    toast('조치 내용을 저장했습니다.');
+  });
+
   async function changeStatus(status) {
+    if (status === '처리 완료') return editAction();
     if (status === r.status) return;
     states.forEach((b) => { b.disabled = true; });
     try {
@@ -57,6 +64,16 @@ function render(r) {
     thumbs.length ? h('div', { class: 'thumbs', role: 'group', 'aria-label': `사진 ${r.photoCount}장` }, thumbs) : '',
     h('p', { class: 'hint photo-hint' }, '사진을 누르면 원본 크기로 볼 수 있습니다. ', original),
     h('section', {}, h('h2', {}, '처리 상태 변경'), h('div', { class: 'states', role: 'group', 'aria-label': '처리 상태' }, states)),
+    r.action ? h('section', { id: 'action' }, h('h2', {}, '조치 내용'),
+      h('dl', { class: 'facts' },
+        fact('내용', r.action.content),
+        fact('조치 일시', `${r.action.date} ${r.action.time}`),
+        fact('처리한 사람', r.action.by)),
+      r.action.photos.length ? h('h3', { class: 'action-title' }, `조치 후 사진 ${r.action.photos.length}장`) : '',
+      h('div', { class: 'action-photos' }, r.action.photos.map((photoId, i) => h('a', {
+        href: `${url}/action-photos/${photoId}/view`, target: '_blank', rel: 'noopener',
+      }, h('img', { src: `${url}/action-photos/${photoId}/view`, alt: `조치 후 사진 ${i + 1}`, loading: 'lazy' })))),
+      h('button', { class: 'btn btn-block', onclick: editAction }, '조치 내용 수정')) : '',
     h('section', {}, h('h2', {}, '신고 내용'), h('dl', { class: 'facts' },
       fact('설명', r.description),
       fact('접수 일시', `${r.receivedDate} ${r.receivedTime}`),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import exifr from 'exifr';
 import sharp from 'sharp';
-import { formatNominatim } from '../server/geocode.js';
+import { createGeocoder, formatNominatim } from '../server/geocode.js';
 import { sniffType } from '../server/photo.js';
 import { buildTrend, PERIODS, today } from '../public/js/period.js';
 import { parseExifDate, parseGps, readPhotoMeta } from '../public/js/photo-meta.js';
@@ -61,4 +61,16 @@ test('HEIC 안의 EXIF를 읽는다', async () => {
   const meta = await readPhotoMeta(exifr, new Uint8Array(heic));
   assert.equal(meta.takenDate, '2025-03-04');
   assert.ok(Math.abs(meta.latitude - 37.5663) < 1e-4);
+});
+
+test('주소 요청이 밀리면 오래 기다리지 않고 주소 없이 진행한다', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ display_name: '중구, 서울특별시', address: {} }));
+  const geocode = createGeocoder({});
+  const started = Date.now();
+  const all = Array.from({ length: 30 }, (_, i) => geocode(37 + i / 100, 127));
+  assert.equal(await all[0], '서울특별시 중구');
+  assert.equal(await all[29], null);
+  assert.ok(Date.now() - started < 1000);
+  await Promise.all(all);
 });

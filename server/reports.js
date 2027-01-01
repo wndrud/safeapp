@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ACCIDENT_TYPES, MAX_DESCRIPTION, STATUSES } from '../public/js/constants.js';
+import { ACCIDENT_TYPES, MAX_ACTION, MAX_DESCRIPTION, MAX_PHOTOS, STATUSES } from '../public/js/constants.js';
 import { combineMeta } from '../public/js/photo-meta.js';
 import { transaction } from './db.js';
 import { UserError } from './errors.js';
@@ -112,7 +112,7 @@ function where(filters, skip) {
   }
   if (filters.q) {
     const like = `%${filters.q.replace(/[\\%_]/g, '\\$&')}%`;
-    const columns = ['receipt_no', 'accident_type', 'description', 'address'];
+    const columns = ['receipt_no', 'accident_type', 'description', 'address', 'action_text'];
     add(`(${columns.map((c) => `${c} LIKE ? ESCAPE '\\'`).join(' OR ')})`, ...columns.map(() => like));
   }
   return { sql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
@@ -121,10 +121,12 @@ function where(filters, skip) {
 /* ---------- 관리자 조회 ---------- */
 
 // 사진 수를 함께 읽는다
-const SELECT = 'SELECT *, 1 + (SELECT COUNT(*) FROM report_photos WHERE report_id = reports.id) AS photo_count FROM reports';
+const SELECT = `SELECT *, 1 + (SELECT COUNT(*) FROM report_photos WHERE report_id = reports.id) AS photo_count,
+  (SELECT COUNT(*) FROM action_photos WHERE report_id = reports.id) AS action_photo_count FROM reports`;
 
 function toReport(row) {
   const received = toKst(row.received_at);
+  const done = row.action_at && toKst(row.action_at);
   return {
     id: row.id,
     receiptNo: row.receipt_no,
@@ -139,6 +141,9 @@ function toReport(row) {
     receivedTime: received.time,
     status: row.status,
     photoCount: row.photo_count,
+    action: row.action_text === null ? null : {
+      content: row.action_text, date: done.date, time: done.time, by: row.action_by, photoCount: row.action_photo_count,
+    },
   };
 }
 
@@ -176,23 +181,65 @@ function getRow(db, id) {
   return row;
 }
 
-export const getReport = (db, id) => toReport(getRow(db, id));
+const actionPhotos = (db, id) => db.prepare('SELECT * FROM action_photos WHERE report_id = ? ORDER BY id').all(id);
+
+export function getReport(db, id) {
+  const report = toReport(getRow(db, id));
+  if (report.action) report.action.photos = actionPhotos(db, id).map((p) => p.id);
+  return report;
+}
+
+const toPaths = (row) => ({ original: row.image_path, view: row.view_path, thumb: row.thumb_path });
 
 // 사진 순서대로 [{ original, view, thumb }]
 export function getPhotoPaths(db, id) {
   const rows = [getRow(db, id), ...db.prepare('SELECT * FROM report_photos WHERE report_id = ? ORDER BY position').all(id)];
-  return rows.map((row) => ({ original: row.image_path, view: row.view_path, thumb: row.thumb_path }));
+  return rows.map(toPaths);
 }
 
 export function updateStatus(db, id, status) {
   if (!STATUSES.includes(status)) throw new UserError(400, '처리 상태 값이 올바르지 않습니다.');
-  getRow(db, id);
+  const row = getRow(db, id);
+  if (status === '처리 완료' && !row.action_text) throw new UserError(400, '조치 내용을 먼저 입력해 주세요.');
   db.prepare('UPDATE reports SET status = ? WHERE id = ?').run(status, id);
   return getReport(db, id);
 }
 
+/* ---------- 조치 내용 ---------- */
+
+export function getActionPhotoPaths(db, id, photoId) {
+  const row = actionPhotos(db, id).find((p) => String(p.id) === photoId);
+  return row ? toPaths(row) : null;
+}
+
+export function parseAction(body) {
+  const content = String(body?.content ?? '').replace(/\r\n/g, '\n').trim();
+  if (!content) throw new UserError(400, '어떻게 처리했는지 입력해 주세요.');
+  if (content.length > MAX_ACTION) throw new UserError(400, `조치 내용은 최대 ${MAX_ACTION}자까지 입력할 수 있습니다.`);
+  return { content, keep: String(body?.keep ?? '').split(',').filter(Boolean) };
+}
+
+// 조치 내용을 저장하고 처리 완료로 바꾼다. 빠진 사진의 파일 경로를 돌려준다.
+export function saveAction(db, id, { content, keep }, photos, by, now = new Date()) {
+  return transaction(db, () => {
+    const row = getRow(db, id);
+    const removed = actionPhotos(db, id).filter((p) => !keep.includes(String(p.id)));
+    if (row.action_photo_count - removed.length + photos.length > MAX_PHOTOS) {
+      throw new UserError(400, `사진은 최대 ${MAX_PHOTOS}장까지 첨부할 수 있습니다.`);
+    }
+    for (const p of removed) db.prepare('DELETE FROM action_photos WHERE id = ?').run(p.id);
+    const add = db.prepare('INSERT INTO action_photos (report_id, image_path, view_path, thumb_path) VALUES (?, ?, ?, ?)');
+    for (const p of photos) add.run(id, p.imagePath, p.viewPath, p.thumbPath);
+    // 처리 완료한 뒤 글만 고칠 때는 처음 처리한 일시와 사람을 그대로 둔다
+    const isEdit = row.status === '처리 완료' && row.action_at;
+    db.prepare("UPDATE reports SET status = '처리 완료', action_text = ?, action_at = ?, action_by = ? WHERE id = ?")
+      .run(content, isEdit ? row.action_at : now.toISOString(), isEdit ? row.action_by : by, id);
+    return removed.flatMap((p) => Object.values(toPaths(p)));
+  });
+}
+
 export function deleteReport(db, id) {
-  const paths = getPhotoPaths(db, id);
+  const paths = [...getPhotoPaths(db, id), ...actionPhotos(db, id).map(toPaths)];
   db.prepare('DELETE FROM reports WHERE id = ?').run(id);
   return paths.flatMap((p) => Object.values(p));
 }

@@ -12,6 +12,55 @@ const seed = (db, at, fields = {}, meta = {}) => insertReport(db, {
   meta: { takenDate: null, takenTime: null, latitude: null, longitude: null, ...meta },
 }], null, new Date(at));
 
+function saveAction(admin, id, content, files = [], keep = '') {
+  const body = new FormData();
+  body.append('content', content);
+  body.append('keep', keep);
+  for (const file of files) body.append('photo', new Blob([file]), 'after.jpg');
+  return admin.get(`/api/admin/reports/${id}/action`, { method: 'PUT', body });
+}
+
+test('조치 내용과 사진을 남겨야 처리 완료가 되고, 고치거나 지울 수 있다', async (t) => {
+  const { base, uploads } = await startServer(t);
+  await submit(base, await photo());
+  const admin = await login(base);
+  const { id } = (await admin.json('/api/admin/reports')).items[0];
+  const url = `/api/admin/reports/${id}`;
+  const patch = (status) => admin.get(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+  assert.equal((await patch('처리 완료')).status, 400);
+  assert.equal((await saveAction(admin, id, '  ')).status, 400);
+  assert.equal((await saveAction(admin, id, '가'.repeat(501))).status, 400);
+  assert.equal((await saveAction(admin, 'none', '내용', [await photo()])).status, 404);
+  assert.equal((await fetch(`${base}${url}/action`, { method: 'PUT' })).status, 401);
+  assert.equal((await admin.json(url)).action, null);
+  assert.equal(uploads().length, 2);
+
+  const files = [await photo(), await photo({ format: 'png' })];
+  const saved = await (await saveAction(admin, id, '난간을 새로 설치', files)).json();
+  assert.deepEqual([saved.status, saved.action.content, saved.action.by, saved.action.photos.length], ['처리 완료', '난간을 새로 설치', 'tester', 2]);
+  const [first, second] = saved.action.photos;
+  assert.deepEqual(Buffer.from(await (await admin.get(`${url}/action-photos/${second}/original`)).arrayBuffer()), files[1]);
+  assert.equal((await fetch(`${base}${url}/action-photos/${first}/view`)).status, 401);
+  for (const bad of [`${first}/constructor`, '999/view']) assert.equal((await admin.get(`${url}/action-photos/${bad}`)).status, 404);
+  assert.equal((await admin.json(`/api/admin/reports?${new URLSearchParams({ q: '새로 설치' })}`)).total, 1);
+
+  // 사진 한 장을 빼고 글을 고쳐도 처음 처리한 일시는 그대로다
+  const edited = await (await saveAction(admin, id, '난간 교체', [], String(second))).json();
+  assert.deepEqual(edited.action.photos, [second]);
+  assert.equal(edited.action.time, saved.action.time);
+  assert.equal(uploads().length, 4);
+  assert.equal((await saveAction(admin, id, '너무 많음', Array(5).fill(files[0]), String(second))).status, 400);
+  assert.equal((await saveAction(admin, id, '잘못된 사진', [Buffer.from('사진이 아닌 파일입니다')], String(second))).status, 415);
+  assert.equal((await admin.json(url)).action.content, '난간 교체');
+  assert.equal(uploads().length, 4);
+
+  // 상태를 되돌려도 조치 내용은 남고, 신고를 지우면 조치 사진도 지운다
+  assert.equal((await (await patch('확인 중')).json()).action.content, '난간 교체');
+  assert.equal((await patch('처리 완료')).status, 200);
+  await admin.get(url, { method: 'DELETE' });
+  assert.equal(uploads().length, 0);
+});
+
 test('로그인하지 않으면 관리자 기능을 모두 막는다', async (t) => {
   const { base, db } = await startServer(t);
   await submit(base, await photo());
@@ -117,8 +166,8 @@ test('상태 변경, 사진 조회, 삭제', async (t) => {
   const patch = (status) => get(`/api/admin/reports/${id}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
   });
-  assert.equal((await patch('처리 완료')).status, 200);
-  assert.equal((await json(`/api/admin/reports/${id}`)).status, '처리 완료');
+  assert.equal((await patch('확인 중')).status, 200);
+  assert.equal((await json(`/api/admin/reports/${id}`)).status, '확인 중');
   assert.equal((await patch('이상한 값')).status, 400);
 
   const original = await get(`/api/admin/reports/${id}/photo/original`);
@@ -136,7 +185,10 @@ test('엑셀 파일의 항목, 한글, 날짜 형식, 필터', async (t) => {
   const { base, db } = await startServer(t);
   await submit(base, await photo({ date: '2025:03:04 09:08:07', gps: SEOUL }), { description: '=1+1 한글 설명\n둘째 줄' });
   seed(db, '2026-05-01T15:00:00Z', { accidentType: '화재 및 폭발 위험' });
-  const { get } = await login(base);
+  const admin = await login(base);
+  const { get } = admin;
+  const done = (await admin.json('/api/admin/reports')).items.find((r) => r.takenDate);
+  await saveAction(admin, done.id, '=2+2 난간을\n새로 설치', [await photo()]);
 
   const res = await get('/api/admin/export.xlsx');
   assert.equal(res.headers.get('x-report-count'), '2');
@@ -145,8 +197,8 @@ test('엑셀 파일의 항목, 한글, 날짜 형식, 필터', async (t) => {
   await book.xlsx.load(await res.arrayBuffer());
   const sheet = book.worksheets[0];
   assert.deepEqual(sheet.getRow(1).values.slice(1), ['신고 접수 번호', '사고 유형', '신고 내용', '사진 촬영 날짜', '사진 촬영 시간',
-    '사고 발생 위치', 'GPS 위도', 'GPS 경도', '신고 접수 날짜', '신고 접수 시간', '처리 상태']);
-  assert.equal(sheet.autoFilter, 'A1:K3');
+    '사고 발생 위치', 'GPS 위도', 'GPS 경도', '신고 접수 날짜', '신고 접수 시간', '처리 상태', '조치 내용', '조치 날짜', '조치 시간', '처리한 관리자', '조치 후 사진 수']);
+  assert.equal(sheet.autoFilter, 'A1:P3');
   assert.equal(sheet.views[0].ySplit, 1);
 
   const row = sheet.getRow(2);
@@ -156,7 +208,11 @@ test('엑셀 파일의 항목, 한글, 날짜 형식, 필터', async (t) => {
   assert.equal(row.getCell(5).numFmt, 'hh:mm:ss');
   assert.equal(row.getCell(5).value.toISOString().slice(11, 19), '09:08:07');
   assert.ok(row.getCell(7).value > 37);
+  assert.deepEqual([11, 12, 15, 16].map((c) => row.getCell(c).value), ['처리 완료', '=2+2 난간을\n새로 설치', 'tester', 1]);
+  assert.equal(row.getCell(13).numFmt, 'yyyy-mm-dd');
+  assert.ok(row.getCell(13).value instanceof Date);
   const empty = sheet.getRow(3);
+  assert.deepEqual([12, 13, 14, 15, 16].map((c) => empty.getCell(c).value), ['정보 없음', '정보 없음', '정보 없음', '정보 없음', 0]);
   for (const c of [4, 5, 6, 7, 8]) assert.equal(empty.getCell(c).value, '정보 없음');
   assert.equal(empty.getCell(9).value.toISOString().slice(0, 10), '2026-05-02');
 

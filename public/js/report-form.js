@@ -1,7 +1,8 @@
 import exifr from '/vendor/exifr/full.esm.js';
-import { ACCIDENT_TYPES, MAX_DESCRIPTION, MAX_PHOTO_MB, MAX_PHOTOS, MAX_TOTAL_MB } from './constants.js';
-import { $, api, apiJson, h, isIos, NETWORK_ERROR, sendJson, showError } from './dom.js';
+import { ACCIDENT_TYPES, MAX_DESCRIPTION, MAX_PHOTOS } from './constants.js';
+import { $, apiJson, h, isIos, NETWORK_ERROR, sendJson, showError } from './dom.js';
 import { combineMeta, readPhotoMeta } from './photo-meta.js';
+import { checkPhoto, photoTile, showPreview } from './photo-tiles.js';
 
 let photos = []; // { file, url, meta, view, tile }
 let submissionKey = newKey();
@@ -26,7 +27,7 @@ $('photo').addEventListener('change', (event) => {
 function addPhotos(files) {
   const problems = new Set();
   for (const file of files) {
-    const problem = checkFile(file);
+    const problem = checkPhoto(file, photos.map((p) => p.file));
     if (problem) problems.add(problem);
     else addPhoto(file);
   }
@@ -34,26 +35,16 @@ function addPhotos(files) {
   refreshPhotos();
 }
 
-function checkFile(file) {
-  const same = (p) => p.file.name === file.name && p.file.size === file.size && p.file.lastModified === file.lastModified;
-  const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|hei[cf])$/i.test(file.name);
-  const total = photos.reduce((sum, p) => sum + p.file.size, file.size);
-  if (!isImage) return 'JPG, PNG, WEBP, HEIC 형식의 사진만 첨부할 수 있습니다.';
-  if (photos.some(same)) return '이미 추가한 사진은 뺐습니다.';
-  if (photos.length >= MAX_PHOTOS) return `사진은 최대 ${MAX_PHOTOS}장까지 첨부할 수 있습니다.`;
-  if (file.size > MAX_PHOTO_MB * 1024 * 1024) return `사진 용량은 ${MAX_PHOTO_MB}MB 이하여야 합니다.`;
-  if (total > MAX_TOTAL_MB * 1024 * 1024) return `사진을 모두 합쳐 ${MAX_TOTAL_MB}MB 이하여야 합니다.`;
-  return null;
-}
-
 function addPhoto(file) {
   const photo = { file, url: URL.createObjectURL(file), meta: null, view: h('div', {}), tile: null };
-  photo.tile = h('div', { class: 'photo-tile' }, photo.view,
-    h('button', { type: 'button', onclick: () => { removePhoto(photo); showError($('photo-error')); (photos.length ? $('add') : $('pick')).focus(); } }));
-  photo.tile.lastChild.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>';
+  photo.tile = photoTile(photo.view, () => {
+    removePhoto(photo);
+    showError($('photo-error'));
+    (photos.length ? $('add') : $('pick')).focus();
+  });
   photos.push(photo);
   $('add').before(photo.tile);
-  showPreview(photo);
+  showPreview(photo, () => photos.includes(photo), (message) => rejectPhoto(photo, message));
   readMeta(photo);
 }
 
@@ -109,31 +100,6 @@ function refreshMeta() {
     });
   }
   renderMeta(meta, addresses.get(key) ?? null);
-}
-
-const previewImage = (photo) => h('img', { src: photo.url, alt: '선택한 현장 사진' });
-
-function showPreview(photo) {
-  const img = previewImage(photo);
-  img.addEventListener('error', async () => {
-    if (!photos.includes(photo)) return;
-    // HEIC를 표시하지 못하는 브라우저: 서버에서 JPEG로 바꿔 보여준다
-    photo.view.replaceChildren(h('p', {}, '미리보기를 준비하고 있습니다…'));
-    const body = new FormData();
-    body.append('photo', photo.file);
-    try {
-      const blob = await (await api('/api/photo-preview', { method: 'POST', body })).blob();
-      if (!photos.includes(photo)) return;
-      URL.revokeObjectURL(photo.url);
-      photo.url = URL.createObjectURL(blob);
-      photo.view.replaceChildren(previewImage(photo));
-    } catch (err) {
-      if (!photos.includes(photo)) return;
-      if (err.message === NETWORK_ERROR) return photo.view.replaceChildren(h('p', {}, '미리보기를 표시할 수 없습니다.'));
-      rejectPhoto(photo, err.message);
-    }
-  }, { once: true });
-  photo.view.replaceChildren(img);
 }
 
 // address: null = 아직 확인 중, '' = 변환 실패

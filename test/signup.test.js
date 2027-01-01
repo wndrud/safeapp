@@ -72,11 +72,13 @@ test('동시에 첫 가입을 시도하면 한 명만 코드 없이 가입된다
   assert.deepEqual(statuses, [201, 403]);
 });
 
-test('가입 시도를 제한한다', async (t) => {
-  const { base } = await startServer(t, { limits: { signup: 2 } });
-  const statuses = [];
-  for (let i = 0; i < 3; i += 1) statuses.push((await signup(base, { ...second, code: 'WRONG234' })).status);
-  assert.deepEqual(statuses, [403, 403, 429]);
+test('같은 주소에서 많이 가입해도 막히지 않는다', async (t) => {
+  const { base, db } = await startServer(t);
+  const code = getSignupCode(db);
+  const statuses = await Promise.all(Array.from({ length: 40 }, (_, i) => signup(base, {
+    ...second, username: `user-${i}`, employeeNo: String(30000000 + i), code,
+  }).then((r) => r.status)));
+  assert.deepEqual([...new Set(statuses)], [201]);
 });
 
 test('소속, 직급, 사번, 이름을 저장하고 잘못된 값은 거부한다', async (t) => {
@@ -152,15 +154,16 @@ test('가입을 처리하는 도중에 코드가 바뀌어도 이전 코드는 �
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM admins').get().n, 1);
 });
 
-test('같은 사번으로는 다시 가입할 수 없다', async (t) => {
+test('아이디나 비밀번호를 잊으면 같은 이름과 사번으로 다시 가입할 수 있다', async (t) => {
   const { base, db } = await startServer(t);
   const code = getSignupCode(db);
   assert.equal((await signup(base, { ...first, code })).status, 201);
-  const again = await signup(base, { ...second, employeeNo: first.employeeNo, code });
-  assert.equal(again.status, 409);
-  assert.match((await again.json()).error, /^이미 가입된 관리자입니다/);
-  const both = await Promise.all(['a-user', 'b-user'].map((username) => signup(base, { ...second, username, code })));
-  assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
+  assert.equal((await signup(base, { ...first, password: 'new-password-1', code })).status, 409); // 쓰던 아이디는 새로 만들 수 없다
+  const again = { ...first, username: 'first-new', password: 'new-password-1' };
+  assert.equal((await signup(base, again)).status, 403); // 다시 가입할 때도 코드가 필요하다
+  assert.equal((await signup(base, { ...again, code })).status, 201);
+  assert.equal((await login(base, again)).res.status, 200);
+  assert.equal((await login(base, first)).res.status, 200);
 });
 
 const withdraw = (admin, password) => admin.get('/api/admin/account', {
